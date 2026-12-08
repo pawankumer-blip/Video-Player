@@ -591,16 +591,6 @@ class HrishikesVideoPlayer:
             z_pct = int((2 ** self.zoom_level) * 100)
             self.status_var.set(f"Speed: {self.current_speed:g}x | Zoom: {z_pct}% | [{self.current_index + 1}/{len(self.playlist)}] {os.path.basename(self.playlist[self.current_index])}")
 
-
-    def _poll_status(self):
-        try:
-            pos = self.player.get_prop("time-pos")
-            dur = self.player.get_prop("duration")
-            eof = self.player.get_prop("eof-reached")
-            if pos is not None and dur is not None and dur > 0:
-                self.lbl_cur.config(text=format_time(pos))
-                self.lbl_tot.config(text=format_time(dur))
-                if not self.is_seeking:
                     
     def _poll_status(self):
         try:
