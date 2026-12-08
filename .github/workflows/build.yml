@@ -15,9 +15,13 @@ jobs:
           pip install pyinstaller python-mpv Pillow
           New-Item -ItemType Directory -Force -Path "bundled_mpv" | Out-Null
 
-          # Fetch latest mpv-dev-x86_64 release from shinchiro/mpv-winbuild-cmake (contains libmpv-2.dll)
-          $release = Invoke-RestMethod -Uri "https://github.com"
-          $asset = $release.assets | Where-Object { $_.name -match "^mpv-dev-x86_64-.*\.7z$" -and $_.name -notmatch "v3" } | Select-Object -First 1
+          # Search recent releases of shinchiro/mpv-winbuild-cmake for mpv-dev-x86_64
+          $releases = Invoke-RestMethod -Uri "https://github.com" -Headers @{ "User-Agent" = "GitHubActions" }
+          $asset = $releases.assets | Where-Object { $_.name -like "mpv-dev-x86_64*.7z" -and $_.name -notlike "*v3*" } | Select-Object -First 1
+          if (-not $asset) {
+            $asset = $releases.assets | Where-Object { $_.name -like "mpv-dev-x86_64*.7z" } | Select-Object -First 1
+          }
+          Write-Host "Downloading $($asset.name) from $($asset.browser_download_url)"
           Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "mpv-dev.7z"
           7z x "mpv-dev.7z" -o"mpv_extracted" -y | Out-Null
 
@@ -35,5 +39,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HrishikeshVideoPlayer-Windows
-          path: dist/HrishikesVideoPlayer.exe
-
+          path: dist/HrishikeshVideoPlayer.exe
