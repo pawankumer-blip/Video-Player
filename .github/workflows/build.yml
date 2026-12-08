@@ -15,14 +15,15 @@ jobs:
           pip install pyinstaller python-mpv Pillow
           New-Item -ItemType Directory -Force -Path "bundled_mpv" | Out-Null
 
-          # Search recent releases of shinchiro/mpv-winbuild-cmake for mpv-dev-x86_64
-          $releases = Invoke-RestMethod -Uri "https://github.com" -Headers @{ "User-Agent" = "GitHubActions" }
-          $asset = $releases.assets | Where-Object { $_.name -like "mpv-dev-x86_64*.7z" -and $_.name -notlike "*v3*" } | Select-Object -First 1
-          if (-not $asset) {
-            $asset = $releases.assets | Where-Object { $_.name -like "mpv-dev-x86_64*.7z" } | Select-Object -First 1
+          # Fetch latest official libmpv Windows x86_64 build from mpv-player-windows SourceForge RSS
+          [xml]$rss = Invoke-RestMethod -Uri "https://sourceforge.net"
+          $item = $rss.rss.channel.item | Where-Object { $_.title.'#cdata-section' -like "*mpv-dev-x86_64-*.7z" -and $_.title.'#cdata-section' -notlike "*v3*" } | Select-Object -First 1
+          if (-not $item) {
+            $item = $rss.rss.channel.item | Where-Object { $_.title.'#cdata-section' -like "*mpv-dev-x86_64-*.7z" } | Select-Object -First 1
           }
-          Write-Host "Downloading $($asset.name) from $($asset.browser_download_url)"
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "mpv-dev.7z"
+          $dlUrl = $item.link
+          Write-Host "Downloading libmpv from: $dlUrl"
+          curl.exe -L -s -o "mpv-dev.7z" "$dlUrl"
           7z x "mpv-dev.7z" -o"mpv_extracted" -y | Out-Null
 
           $mpvDll = Get-ChildItem -Path "mpv_extracted" -Recurse -Include "libmpv-2.dll","mpv-2.dll" | Select-Object -First 1
@@ -39,4 +40,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HrishikeshVideoPlayer-Windows
-          path: dist/HrishikeshVideoPlayer.exe
+          path: dist/HrishikesVideoPlayer.exe
