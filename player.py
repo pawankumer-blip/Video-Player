@@ -6,7 +6,8 @@ import subprocess
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-# Ensure bundled libmpv-2.dll is found on Windows before importing mpv
+# Pre-load bundled libmpv-2.dll with winmode=0 on Windows before importing python-mpv
+MPV_IMPORT_ERR = ""
 if os.name == "nt":
     meipass = getattr(sys, "_MEIPASS", None)
     app_dir = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
@@ -18,6 +19,19 @@ if os.name == "nt":
                     os.add_dll_directory(search_dir)
                 except Exception:
                     pass
+            dll_candidate = os.path.join(search_dir, "libmpv-2.dll")
+            if os.path.exists(dll_candidate):
+                try:
+                    ctypes.CDLL(dll_candidate, winmode=0)
+                except Exception as dll_err:
+                    MPV_IMPORT_ERR = f"DLL load error: {dll_err} | "
+
+try:
+    import mpv
+except Exception as e:
+    mpv = None
+    MPV_IMPORT_ERR += str(e)
+
 
 try:
     import mpv
