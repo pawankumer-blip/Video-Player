@@ -586,10 +586,11 @@ class HrishikesVideoPlayer:
         if self.is_fullscreen:
             self.toggle_fullscreen()
 
-    def _update_status_tag(self):
+     def _update_status_tag(self):
         if 0 <= self.current_index < len(self.playlist):
             z_pct = int((2 ** self.zoom_level) * 100)
             self.status_var.set(f"Speed: {self.current_speed:g}x | Zoom: {z_pct}% | [{self.current_index + 1}/{len(self.playlist)}] {os.path.basename(self.playlist[self.current_index])}")
+
 
     def _poll_status(self):
         try:
@@ -600,6 +601,7 @@ class HrishikesVideoPlayer:
                 self.lbl_cur.config(text=format_time(pos))
                 self.lbl_tot.config(text=format_time(dur))
                 if not self.is_seeking:
+                    
     def _poll_status(self):
         try:
             pos = self.player.get_prop("time-pos")
