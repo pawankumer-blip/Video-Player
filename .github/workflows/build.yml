@@ -9,20 +9,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install python-mpv, PyInstaller, libmpv DLL, and Build Icon
+      - name: Install python-mpv, PyInstaller, libmpv-2.dll, and Build Icon
         shell: pwsh
         run: |
           pip install pyinstaller python-mpv Pillow
-          choco install mpvio -y --no-progress
           New-Item -ItemType Directory -Force -Path "bundled_mpv" | Out-Null
 
-          # Copy libmpv-2.dll / mpv-2.dll and supporting DLLs from mpv installation
-          $mpvDll = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib" -Recurse -Include "libmpv-2.dll","mpv-2.dll","mpv-1.dll" | Select-Object -First 1
+          # Fetch latest mpv-dev-x86_64 release from shinchiro/mpv-winbuild-cmake (contains libmpv-2.dll)
+          $release = Invoke-RestMethod -Uri "https://github.com"
+          $asset = $release.assets | Where-Object { $_.name -match "^mpv-dev-x86_64-.*\.7z$" -and $_.name -notmatch "v3" } | Select-Object -First 1
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "mpv-dev.7z"
+          7z x "mpv-dev.7z" -o"mpv_extracted" -y | Out-Null
+
+          $mpvDll = Get-ChildItem -Path "mpv_extracted" -Recurse -Include "libmpv-2.dll","mpv-2.dll" | Select-Object -First 1
           Copy-Item -Path $mpvDll.FullName -Destination "bundled_mpv\"
           Copy-Item -Path "$($mpvDll.DirectoryName)\*.dll" -Destination "bundled_mpv\" -ErrorAction SilentlyContinue
 
           # Build custom icon from logo.png
           python -c "from PIL import Image; img = Image.open('logo.png').convert('RGBA'); img.save('app.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+          Get-ChildItem "bundled_mpv"
       - name: Build Windows EXE
         run: |
           pyinstaller --onefile --windowed --icon "app.ico" --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" player.py
@@ -31,3 +36,4 @@ jobs:
         with:
           name: HrishikeshVideoPlayer-Windows
           path: dist/HrishikesVideoPlayer.exe
+
