@@ -9,35 +9,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install python-mpv, PyInstaller, libmpv-2.dll, and Build Icon
+      - name: Install Dependencies, Reassemble libmpv, and Build Icon
         shell: pwsh
         run: |
           pip install pyinstaller python-mpv Pillow
-          New-Item -ItemType Directory -Force -Path "bundled_mpv" | Out-Null
-
-          # Fetch latest official libmpv Windows x86_64 build from mpv-player-windows SourceForge RSS
-          [xml]$rss = Invoke-RestMethod -Uri "https://sourceforge.net"
-          $item = $rss.rss.channel.item | Where-Object { $_.title.'#cdata-section' -like "*mpv-dev-x86_64-*.7z" -and $_.title.'#cdata-section' -notlike "*v3*" } | Select-Object -First 1
-          if (-not $item) {
-            $item = $rss.rss.channel.item | Where-Object { $_.title.'#cdata-section' -like "*mpv-dev-x86_64-*.7z" } | Select-Object -First 1
-          }
-          $dlUrl = $item.link
-          Write-Host "Downloading libmpv from: $dlUrl"
-          curl.exe -L -s -o "mpv-dev.7z" "$dlUrl"
-          7z x "mpv-dev.7z" -o"mpv_extracted" -y | Out-Null
-
-          $mpvDll = Get-ChildItem -Path "mpv_extracted" -Recurse -Include "libmpv-2.dll","mpv-2.dll" | Select-Object -First 1
-          Copy-Item -Path $mpvDll.FullName -Destination "bundled_mpv\"
-          Copy-Item -Path "$($mpvDll.DirectoryName)\*.dll" -Destination "bundled_mpv\" -ErrorAction SilentlyContinue
-
-          # Build custom icon from logo.png
+          cmd /c copy /b libmpv.part_* libmpv-2.7z
+          7z x "libmpv-2.7z" -y | Out-Null
           python -c "from PIL import Image; img = Image.open('logo.png').convert('RGBA'); img.save('app.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
-          Get-ChildItem "bundled_mpv"
       - name: Build Windows EXE
         run: |
-          pyinstaller --onefile --windowed --icon "app.ico" --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" player.py
+          pyinstaller --onefile --windowed --icon "app.ico" --add-binary "libmpv-2.dll;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" player.py
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
           name: HrishikeshVideoPlayer-Windows
-          path: dist/HrishikesVideoPlayer.exe
+          path: dist/HrishikeshVideoPlayer.exe
