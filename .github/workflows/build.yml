@@ -9,13 +9,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install Dependencies, Reassemble libmpv, and Build Icon
+      - name: Install Dependencies, Reassemble libmpv, and Generate Custom Player Icon
         shell: pwsh
         run: |
           pip install pyinstaller python-mpv Pillow
           cmd /c copy /b libmpv.part_* libmpv-2.7z
           7z x "libmpv-2.7z" -y | Out-Null
-          python -c "from PIL import Image; img = Image.open('logo.png').convert('RGBA'); img.save('app.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+          python -c "
+          from PIL import Image, ImageDraw
+          img = Image.new('RGBA', (256, 256), (0, 0, 0, 0))
+          d = ImageDraw.Draw(img)
+          d.rounded_rectangle([12, 12, 244, 244], radius=54, fill=(37, 99, 235, 255))
+          d.rounded_rectangle([24, 24, 232, 232], radius=44, outline=(249, 115, 22, 255), width=8)
+          d.polygon([(96, 74), (96, 182), (186, 128)], fill=(255, 255, 255, 255))
+          img.save('logo.png')
+          img.save('app.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])
+          "
       - name: Build Windows EXE
         run: |
           pyinstaller --onefile --windowed --icon "app.ico" --add-binary "libmpv-2.dll;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" player.py
