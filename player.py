@@ -248,7 +248,8 @@ class HrishikesVideoPlayer:
                 self.root.iconphoto(True, self._icon_img)
         except Exception:
             pass
-def _build_menu(self):
+            
+    def _build_menu(self):
         menubar = tk.Menu(self.root, bg="#1e2228", fg="#f3f4f6", activebackground="#2563eb", activeforeground="#ffffff")
 
         media_menu = tk.Menu(menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
