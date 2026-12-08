@@ -9,12 +9,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install Dependencies, Reassemble libmpv, and Generate Custom Player Icon
+      - name: Install PyInstaller, Pillow, mpv.exe, and Build Custom Icon
         shell: pwsh
         run: |
-          pip install pyinstaller python-mpv Pillow
-          cmd /c copy /b libmpv.part_* libmpv-2.7z
-          7z x "libmpv-2.7z" -y | Out-Null
+          pip install pyinstaller Pillow
+          choco install mpvio -y --no-progress
+          New-Item -ItemType Directory -Force -Path "bundled_mpv" | Out-Null
+
+          $mpvExe = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib" -Recurse -Filter "mpv.exe" | Sort-Object Length -Descending | Select-Object -First 1
+          Copy-Item -Path $mpvExe.FullName -Destination "bundled_mpv\mpv.exe"
+          Copy-Item -Path "$($mpvExe.DirectoryName)\*.dll" -Destination "bundled_mpv\" -ErrorAction SilentlyContinue
+
           python -c "
           from PIL import Image, ImageDraw
           img = Image.new('RGBA', (256, 256), (0, 0, 0, 0))
@@ -28,13 +33,11 @@ jobs:
       - name: Build Windows EXE
         shell: pwsh
         run: |
-          Copy-Item "C:\Windows\System32\d3dcompiler_47.dll" -Destination "." -ErrorAction SilentlyContinue
           $pyFile = (Get-ChildItem -Filter "*.py" | Select-Object -First 1).Name
-          pyinstaller --onefile --windowed --icon "app.ico" --add-binary "libmpv-2.dll;." --add-binary "d3dcompiler_47.dll;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" $pyFile
+          pyinstaller --onefile --windowed --icon "app.ico" --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" $pyFile
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
           name: HrishikesVideoPlayer-Windows
           path: dist/HrishikesVideoPlayer.exe
           if-no-files-found: error
-
