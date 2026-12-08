@@ -25,11 +25,17 @@ jobs:
           img.save('logo.png')
           img.save('app.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])
           "
+          Get-ChildItem
       - name: Build Windows EXE
+        shell: pwsh
         run: |
-          pyinstaller --onefile --windowed --icon "app.ico" --add-binary "libmpv-2.dll;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" player.py
+          $pyFile = (Get-ChildItem -Filter "*.py" | Select-Object -First 1).Name
+          Write-Host "Building from script: $pyFile"
+          pyinstaller --onefile --windowed --icon "app.ico" --add-binary "libmpv-2.dll;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" $pyFile
+          Get-ChildItem "dist"
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
-          name: HrishikeshVideoPlayer-Windows
-          path: dist/HrishikeshVideoPlayer.exe
+          name: HrishikesVideoPlayer-Windows
+          path: dist/HrishikesVideoPlayer.exe
+          if-no-files-found: error
