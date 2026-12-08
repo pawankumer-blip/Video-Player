@@ -85,8 +85,8 @@ def pick_folder_native():
             pass
     return filedialog.askdirectory(title="Select Video Folder") or None
 
-
 class MpvIpcController:
+    """Controls an embedded mpv subprocess via Windows CreateFileW named pipe / Unix socket."""
     def __init__(self, wid):
         self.wid = wid
         self.proc = None
@@ -117,7 +117,8 @@ class MpvIpcController:
             "--input-vo-keyboard=no",
             "--hr-seek=yes",
             "--hr-seek-framedrop=no",
-            "--hwdec=auto-safe",
+            "--vo=gpu,direct3d,x11,sdl",
+            "--hwdec=no",
             "--vd-lavc-show-all=yes",
         ]
         cflags = 0x08000000 if os.name == "nt" else 0
@@ -128,10 +129,49 @@ class MpvIpcController:
             stderr=subprocess.DEVNULL,
             creationflags=cflags,
         )
-        for _ in range(30):
+        for _ in range(80):
             if os.path.exists(self.ipc_path):
                 break
             time.sleep(0.05)
+
+    def _send_win_pipe(self, raw_bytes):
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        GENERIC_READ = 0x80000000
+        GENERIC_WRITE = 0x40000000
+        OPEN_EXISTING = 3
+        INVALID_HANDLE = wintypes.HANDLE(-1).value
+
+        kernel32.CreateFileW.restype = wintypes.HANDLE
+        handle = kernel32.CreateFileW(
+            self.ipc_path,
+            GENERIC_READ | GENERIC_WRITE,
+            0,
+            None,
+            OPEN_EXISTING,
+            0,
+            None,
+        )
+        if handle == INVALID_HANDLE:
+            return {}
+        try:
+            written = wintypes.DWORD(0)
+            kernel32.WriteFile(handle, raw_bytes, len(raw_bytes), ctypes.byref(written), None)
+            buf = bytearray()
+            ch = ctypes.create_string_buffer(1)
+            read_cnt = wintypes.DWORD(0)
+            while True:
+                ok = kernel32.ReadFile(handle, ch, 1, ctypes.byref(read_cnt), None)
+                if not ok or read_cnt.value == 0:
+                    break
+                buf.extend(ch.raw)
+                if ch.raw == b"\n":
+                    break
+            return json.loads(buf.decode("utf-8"))
+        finally:
+            kernel32.CloseHandle(handle)
 
     def _send(self, payload):
         with self.lock:
@@ -140,10 +180,7 @@ class MpvIpcController:
             raw = (json.dumps(payload) + "\n").encode("utf-8")
             try:
                 if os.name == "nt":
-                    with open(self.ipc_path, "r+b", buffering=0) as f:
-                        f.write(raw)
-                        line = f.readline()
-                        return json.loads(line.decode("utf-8"))
+                    return self._send_win_pipe(raw)
                 else:
                     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
                         s.settimeout(0.25)
@@ -171,15 +208,26 @@ class MpvIpcController:
             pass
         if self.proc:
             try:
-                self.proc.terminate()
+                self.proc.kill()
+                self.proc.wait(timeout=1)
             except Exception:
                 pass
-        if os.name != "nt" and os.path.exists(self.ipc_path):
+        if os.name == "nt":
+            try:
+                subprocess.run(
+                    ["taskkill", "/F", "/IM", "mpv.exe"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=0x08000000,
+                )
+            except Exception:
+                pass
+        elif os.path.exists(self.ipc_path):
             try:
                 os.remove(self.ipc_path)
             except Exception:
                 pass
-
 
 class HrishikesVideoPlayer:
     def __init__(self, root, initial_files=None):
@@ -342,14 +390,23 @@ class HrishikesVideoPlayer:
         tk.Button(b_row, text="Step ⏭|", **btn_style, command=self.frame_step).pack(side="left", padx=(10, 2))
         tk.Button(b_row, text="📷 Snap", **btn_style, command=self.take_snapshot).pack(side="left", padx=2)
 
-        spd_frame = tk.Frame(b_row, bg="#181b20")
+               spd_frame = tk.Frame(b_row, bg="#181b20")
         spd_frame.pack(side="left", padx=(12, 0))
-        self.speed_btns = {}
-        for spd in (0.5, 1.0, 2.0, 4.0, 8.0):
-            lbl = f"{spd:g}x"
-            b = tk.Button(spd_frame, text=lbl, font=("Segoe UI", 8, "bold"), bg="#2563eb" if spd == 1.0 else "#272b33", fg="#ffffff", relief="flat", padx=7, pady=4, command=lambda s=spd: self.set_speed(s))
-            b.pack(side="left", padx=1)
-            self.speed_btns[spd] = b
+        tk.Button(spd_frame, text="➖", **btn_style, command=lambda: self.step_speed(-1)).pack(side="left", padx=1)
+        self.btn_speed_lbl = tk.Button(
+            spd_frame,
+            text="1.0x",
+            font=("Segoe UI", 9, "bold"),
+            bg="#2563eb",
+            fg="#ffffff",
+            relief="flat",
+            padx=10,
+            pady=4,
+            command=lambda: self.set_speed(1.0),
+        )
+        self.btn_speed_lbl.pack(side="left", padx=2)
+        tk.Button(spd_frame, text="➕", **btn_style, command=lambda: self.step_speed(1)).pack(side="left", padx=1)
+
 
         tk.Button(b_row, text="⛶ Full", **btn_style, command=self.toggle_fullscreen).pack(side="right", padx=(4, 0))
         tk.Button(b_row, text="☰ List", **btn_style, command=self.toggle_playlist).pack(side="right", padx=2)
@@ -402,6 +459,12 @@ class HrishikesVideoPlayer:
         self.root.bind("<P>", lambda e: self.prev_track())
         self.root.bind("<Control-o>", lambda e: self.open_files())
         self.root.bind("<Control-f>", lambda e: self.open_folder())
+        self.root.bind("<plus>", lambda e: self.step_speed(1))
+        self.root.bind("<equal>", lambda e: self.step_speed(1))
+        self.root.bind("<KP_Add>", lambda e: self.step_speed(1))
+        self.root.bind("<minus>", lambda e: self.step_speed(-1))
+        self.root.bind("<KP_Subtract>", lambda e: self.step_speed(-1))
+        self.root.bind("<1>", lambda e: self.set_speed(1.0))
 
     def open_files(self):
         files = pick_files_native()
@@ -495,12 +558,21 @@ class HrishikesVideoPlayer:
         self.is_paused = True
         self.btn_play.config(text="▶ Play", bg="#16a34a")
 
+    def step_speed(self, direction):
+        steps = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0]
+        cur = min(steps, key=lambda x: abs(x - self.current_speed))
+        idx = max(0, min(len(steps) - 1, steps.index(cur) + direction))
+        self.set_speed(steps[idx])
+
     def set_speed(self, spd):
         self.current_speed = spd
         self.player.set_prop("speed", spd)
-        for s, btn in self.speed_btns.items():
-            btn.config(bg="#2563eb" if s == spd else "#272b33")
+        self.btn_speed_lbl.config(
+            text=f"{spd:g}x",
+            bg="#2563eb" if spd == 1.0 else "#d97706",
+        )
         self._update_status_tag()
+
 
     def _on_seek_press(self, event):
         self.is_seeking = True
