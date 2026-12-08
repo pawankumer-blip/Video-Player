@@ -390,7 +390,7 @@ class HrishikesVideoPlayer:
         tk.Button(b_row, text="Step ⏭|", **btn_style, command=self.frame_step).pack(side="left", padx=(10, 2))
         tk.Button(b_row, text="📷 Snap", **btn_style, command=self.take_snapshot).pack(side="left", padx=2)
 
-               spd_frame = tk.Frame(b_row, bg="#181b20")
+        spd_frame = tk.Frame(b_row, bg="#181b20")
         spd_frame.pack(side="left", padx=(12, 0))
         tk.Button(spd_frame, text="➖", **btn_style, command=lambda: self.step_speed(-1)).pack(side="left", padx=1)
         self.btn_speed_lbl = tk.Button(
