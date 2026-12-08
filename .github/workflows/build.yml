@@ -1,0 +1,33 @@
+name: Build Hrishikes Video Player EXE
+on: [push]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install python-mpv, PyInstaller, libmpv DLL, and Build Icon
+        shell: pwsh
+        run: |
+          pip install pyinstaller python-mpv Pillow
+          choco install mpvio -y --no-progress
+          New-Item -ItemType Directory -Force -Path "bundled_mpv" | Out-Null
+
+          # Copy libmpv-2.dll / mpv-2.dll and supporting DLLs from mpv installation
+          $mpvDll = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib" -Recurse -Include "libmpv-2.dll","mpv-2.dll","mpv-1.dll" | Select-Object -First 1
+          Copy-Item -Path $mpvDll.FullName -Destination "bundled_mpv\"
+          Copy-Item -Path "$($mpvDll.DirectoryName)\*.dll" -Destination "bundled_mpv\" -ErrorAction SilentlyContinue
+
+          # Build custom icon from logo.png
+          python -c "from PIL import Image; img = Image.open('logo.png').convert('RGBA'); img.save('app.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+      - name: Build Windows EXE
+        run: |
+          pyinstaller --onefile --windowed --icon "app.ico" --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" player.py
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: HrishikeshVideoPlayer-Windows
+          path: dist/HrishikesVideoPlayer.exe
