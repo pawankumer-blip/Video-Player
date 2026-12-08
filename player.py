@@ -1,43 +1,14 @@
 import os
 import sys
-import ctypes
+import json
+import time
+import shutil
+import socket
 import platform
 import subprocess
+import threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-
-# Pre-load bundled libmpv-2.dll with winmode=0 on Windows before importing python-mpv
-MPV_IMPORT_ERR = ""
-if os.name == "nt":
-    meipass = getattr(sys, "_MEIPASS", None)
-    app_dir = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
-    for search_dir in (meipass, app_dir):
-        if search_dir and os.path.isdir(search_dir):
-            os.environ["PATH"] = search_dir + os.pathsep + os.environ.get("PATH", "")
-            if hasattr(os, "add_dll_directory"):
-                try:
-                    os.add_dll_directory(search_dir)
-                except Exception:
-                    pass
-            dll_candidate = os.path.join(search_dir, "libmpv-2.dll")
-            if os.path.exists(dll_candidate):
-                try:
-                    ctypes.CDLL(dll_candidate, winmode=0)
-                except Exception as dll_err:
-                    MPV_IMPORT_ERR = f"DLL load error: {dll_err} | "
-
-try:
-    import mpv
-except Exception as e:
-    mpv = None
-    MPV_IMPORT_ERR += str(e)
-
-
-try:
-    import mpv
-except Exception as e:
-    mpv = None
-    MPV_IMPORT_ERR = str(e)
 
 try:
     from PIL import Image, ImageTk
@@ -46,6 +17,23 @@ except ImportError:
     HAS_PIL = False
 
 VIDEO_EXTS = (".mp4", ".265", ".h265", ".mkv", ".avi", ".mov", ".ts", ".m4v", ".webm")
+
+
+def _find_mpv_exe():
+    exe_name = "mpv.exe" if os.name == "nt" else "mpv"
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        p = os.path.join(meipass, exe_name)
+        if os.path.exists(p):
+            return p
+    if getattr(sys, "frozen", False):
+        p = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), exe_name)
+        if os.path.exists(p):
+            return p
+    return shutil.which("mpv") or exe_name
+
+
+MPV_EXE = _find_mpv_exe()
 
 
 def format_time(seconds):
@@ -98,6 +86,103 @@ def pick_folder_native():
     return filedialog.askdirectory(title="Select Video Folder") or None
 
 
+class MpvIpcController:
+    """Controls an embedded mpv subprocess via JSON IPC (zero DLL loading issues)."""
+    def __init__(self, wid):
+        self.wid = wid
+        self.proc = None
+        self.req_id = 1
+        self.lock = threading.Lock()
+        self.ipc_path = (
+            rf"\\.\pipe\hrishikes_mpv_{os.getpid()}"
+            if os.name == "nt"
+            else f"/tmp/hrishikes_mpv_{os.getpid()}.sock"
+        )
+        self._start_mpv()
+
+    def _start_mpv(self):
+        if os.name != "nt" and os.path.exists(self.ipc_path):
+            try:
+                os.remove(self.ipc_path)
+            except Exception:
+                pass
+
+        cmd = [
+            MPV_EXE,
+            f"--wid={self.wid}",
+            f"--input-ipc-server={self.ipc_path}",
+            "--idle=yes",
+            "--keep-open=yes",
+            "--osc=no",
+            "--input-default-bindings=no",
+            "--input-vo-keyboard=no",
+            "--hr-seek=yes",
+            "--hr-seek-framedrop=no",
+            "--hwdec=auto-safe",
+            "--vd-lavc-show-all=yes",
+        ]
+        cflags = 0x08000000 if os.name == "nt" else 0
+        self.proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=cflags,
+        )
+        # Wait briefly for IPC pipe/socket creation
+        for _ in range(30):
+            if os.path.exists(self.ipc_path):
+                break
+            time.sleep(0.05)
+
+    def _send(self, payload):
+        with self.lock:
+            self.req_id += 1
+            payload["request_id"] = self.req_id
+            raw = (json.dumps(payload) + "\n").encode("utf-8")
+            try:
+                if os.name == "nt":
+                    with open(self.ipc_path, "r+b", buffering=0) as f:
+                        f.write(raw)
+                        line = f.readline()
+                        return json.loads(line.decode("utf-8"))
+                else:
+                    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                        s.settimeout(0.25)
+                        s.connect(self.ipc_path)
+                        s.sendall(raw)
+                        data = s.recv(4096).splitlines()[0]
+                        return json.loads(data.decode("utf-8"))
+            except Exception:
+                return {}
+
+    def command(self, *args):
+        return self._send({"command": list(args)})
+
+    def get_prop(self, name):
+        res = self._send({"command": ["get_property", name]})
+        return res.get("data")
+
+    def set_prop(self, name, val):
+        return self._send({"command": ["set_property", name, val]})
+
+    def terminate(self):
+        try:
+            self.command("quit")
+        except Exception:
+            pass
+        if self.proc:
+            try:
+                self.proc.terminate()
+            except Exception:
+                pass
+        if os.name != "nt" and os.path.exists(self.ipc_path):
+            try:
+                os.remove(self.ipc_path)
+            except Exception:
+                pass
+
+
 class HrishikesVideoPlayer:
     def __init__(self, root, initial_files=None):
         self.root = root
@@ -108,10 +193,10 @@ class HrishikesVideoPlayer:
 
         self._set_app_icon()
 
-        if mpv is None:
+        if not os.path.exists(MPV_EXE) and shutil.which(MPV_EXE) is None:
             messagebox.showerror(
                 "MPV Engine Missing",
-                f"Could not load libmpv engine.\n\nLinux Mint fix: sudo apt install libmpv2 python3-mpv\n\nDetails: {MPV_IMPORT_ERR}",
+                f"Could not find mpv executable ({MPV_EXE}).\n\nLinux Mint fix: sudo apt install mpv",
             )
             self.root.destroy()
             return
@@ -126,6 +211,8 @@ class HrishikesVideoPlayer:
         self.pan_y = 0.0
         self._drag_start = None
         self.current_speed = 1.0
+        self.is_paused = False
+        self.is_muted = False
 
         self._build_menu()
         self._build_ui()
@@ -145,7 +232,6 @@ class HrishikesVideoPlayer:
             os.path.join(meipass, filename) if meipass else "",
             os.path.join(here, filename),
             os.path.expanduser(f"~/Desktop/{filename}"),
-            f"/home/pawan/.local/share/hrishikesh-converter/{filename}",
         ):
             if p and os.path.exists(p):
                 return p
@@ -197,118 +283,31 @@ class HrishikesVideoPlayer:
         self.root.config(menu=menubar)
 
     def _build_ui(self):
-        # Main middle area: Video canvas on left, Playlist sidebar on right
         self.body = tk.Frame(self.root, bg="#000000")
         self.body.pack(fill="both", expand=True)
 
-        self.video_frame = tk.Frame(self.body, bg="#000000")
-        self.video_frame.pack(side="left", fill="both", expand=True)
-
-        # Playlist sidebar (VLC style)
-        self.sidebar = tk.Frame(self.body, bg="#181b20", width=290)
-        self.sidebar.pack(side="right", fill="y")
-        self.sidebar.pack_propagate(False)
-
-        sb_hdr = tk.Frame(self.sidebar, bg="#20242b", padx=10, pady=8)
-        sb_hdr.pack(fill="x")
-        tk.Label(sb_hdr, text="Playlist", font=("Segoe UI", 10, "bold"), bg="#20242b", fg="#f9fafb").pack(side="left")
-        tk.Button(
-            sb_hdr,
-            text="Clear",
-            font=("Segoe UI", 8),
-            bg="#374151",
-            fg="#f9fafb",
-            relief="flat",
-            padx=8,
-            command=self.clear_playlist,
-        ).pack(side="right")
-        tk.Button(
-            sb_hdr,
-            text="+ Folder",
-            font=("Segoe UI", 8, "bold"),
-            bg="#2563eb",
-            fg="#ffffff",
-            relief="flat",
-            padx=8,
-            command=self.open_folder,
-        ).pack(side="right", padx=(0, 6))
-
-        list_wrap = tk.Frame(self.sidebar, bg="#181b20")
-        list_wrap.pack(fill="both", expand=True, padx=6, pady=6)
-
-        self.listbox = tk.Listbox(
-            list_wrap,
-            bg="#121417",
-            fg="#e5e7eb",
-            selectbackground="#2563eb",
-            selectforeground="#ffffff",
-            font=("Segoe UI", 9),
-            borderwidth=0,
-            highlightthickness=0,
-            activestyle="none",
-        )
-        sb_scroll = ttk.Scrollbar(list_wrap, orient="vertical", command=self.listbox.yview)
-        self.listbox.configure(yscrollcommand=sb_scroll.set)
-        self.listbox.pack(side="left", fill="both", expand=True)
-        sb_scroll.pack(side="right", fill="y")
-        self.listbox.bind("<Double-Button-1>", self._on_playlist_double_click)
-
-        # Bottom VLC-style Control Dock
-        self.controls = tk.Frame(self.root, bg="#181b20", padx=12, pady=8)
-        self.controls.pack(fill="x", side="bottom")
-
-        # Timeline Row
-        t_row = tk.Frame(self.controls, bg="#181b20")
-        t_row.pack(fill="x", pady=(0, 6))
-
-        self.lbl_cur = tk.Label(t_row, text="00:00", font=("Segoe UI", 9, "bold"), bg="#181b20", fg="#e5e7eb", width=7)
-        self.lbl_cur.pack(side="left")
-
-        self.seek_var = tk.DoubleVar(value=0.0)
-        self.seek_slider = tk.Scale(
-            t_row,
-            from_=0.0,
-            to=100.0,
-            orient="horizontal",
-            variable=self.seek_var,
-            showvalue=False,
-            bg="#181b20",
-            fg="#3b82f6",
-            troughcolor="#374151",
-            activebackground="#60a5fa",
-            highlightthickness=0,
-            bd=0,
-            sliderrelief="flat",
-        )
-        self.seek_slider.pack(side="left", fill="x", expand=True, padx=8)
     def _poll_status(self):
         try:
-            pos = self.player.time_pos
-            dur = self.player.duration
-            eof = self.player.eof_reached
+            pos = self.player.get_prop("time-pos")
+            dur = self.player.get_prop("duration")
+            eof = self.player.get_prop("eof-reached")
             if pos is not None and dur is not None and dur > 0:
                 self.lbl_cur.config(text=format_time(pos))
                 self.lbl_tot.config(text=format_time(dur))
                 if not self.is_seeking:
                     self.seek_var.set((pos / dur) * 100.0)
-            if eof and not self.player.pause and self.current_index + 1 < len(self.playlist):
+            if eof and not self.is_paused and self.current_index + 1 < len(self.playlist):
                 self.next_track()
         except Exception:
             pass
-        self.root.after(200, self._poll_status)
+        self.root.after(250, self._poll_status)
 
     def _on_close(self):
-        try:
-            self.player.terminate()
-        except Exception:
-            pass
+        self.player.terminate()
         self.root.destroy()
-
 
 if __name__ == "__main__":
     root = tk.Tk()
     files_arg = [f for f in sys.argv[1:] if os.path.isfile(f)]
     HrishikesVideoPlayer(root, initial_files=files_arg)
     root.mainloop()
-
-
