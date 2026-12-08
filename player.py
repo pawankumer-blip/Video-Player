@@ -363,7 +363,7 @@ class HrishikesVideoPlayer:
 
         self.status_var = tk.StringVar(value="Hrishikes Video Player Ready — Click '+ Folder' or 'Media -> Open File(s)' | Scroll Wheel to Zoom")
         tk.Label(self.controls, textvariable=self.status_var, font=("Segoe UI", 8), bg="#181b20", fg="#9ca3af", anchor="w").pack(fill="x", pady=(5, 0))
-def _init_mpv(self):
+    def _init_mpv(self):
         self.video_frame.update_idletasks()
         wid = self.video_frame.winfo_id()
         self.player = MpvIpcController(wid)
@@ -600,7 +600,7 @@ def _init_mpv(self):
                 self.lbl_cur.config(text=format_time(pos))
                 self.lbl_tot.config(text=format_time(dur))
                 if not self.is_seeking:
-def _poll_status(self):
+    def _poll_status(self):
         try:
             pos = self.player.get_prop("time-pos")
             dur = self.player.get_prop("duration")
