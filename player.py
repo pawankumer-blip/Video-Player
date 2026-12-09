@@ -635,8 +635,56 @@ class HrishikeshVideoPlayer:
         sel = self.listbox.curselection()
         if sel:
             self.play_index(sel[0])
+       def _on_seek_press(self, event):
+        self.is_seeking = True
 
-    def toggle_play(self):
+    def _on_seek_release(self, event):
+        self.is_seeking = False
+        dur = self.player.get_prop("duration")
+        if dur and dur > 0:
+            target_sec = (self.seek_var.get() / 100.0) * dur
+            self.player.command("seek", target_sec, "absolute+exact")
+
+    def _on_volume_change(self, val):
+        self.player.set_prop("volume", int(float(val)))
+
+    def toggle_mute(self):
+        self.is_muted = not self.is_muted
+        self.player.set_prop("mute", self.is_muted)
+        self.btn_mute.config(text="🔇" if self.is_muted else "🔊")
+
+    def _on_mouse_wheel(self, event):
+        self._adjust_zoom(0.15 if event.delta > 0 else -0.15)
+
+    def _adjust_zoom(self, delta):
+        self.zoom_level = max(0.0, min(2.5, self.zoom_level + delta))
+        self.player.set_prop("video-zoom", self.zoom_level)
+        self._update_status_tag()
+
+    def _on_pan_start(self, event):
+        self._drag_start = (event.x, event.y)
+
+    def _on_pan_move(self, event):
+        if self.zoom_level <= 0.0 or not self._drag_start:
+            return
+        dx = (event.x - self._drag_start[0]) / max(1, self.video_frame.winfo_width())
+        dy = (event.y - self._drag_start[1]) / max(1, self.video_frame.winfo_height())
+        self._drag_start = (event.x, event.y)
+        self.pan_x = max(-0.8, min(0.8, self.pan_x + dx))
+        self.pan_y = max(-0.8, min(0.8, self.pan_y + dy))
+        self.player.set_prop("video-pan-x", self.pan_x)
+        self.player.set_prop("video-pan-y", self.pan_y)
+
+    def reset_zoom(self):
+        self.zoom_level = 0.0
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        self.player.set_prop("video-zoom", 0.0)
+        self.player.set_prop("video-pan-x", 0.0)
+        self.player.set_prop("video-pan-y", 0.0)
+        self._update_status_tag()
+
+   def toggle_play(self):
         if self.current_index == -1 and self.playlist:
             self.play_index(0)
             return
