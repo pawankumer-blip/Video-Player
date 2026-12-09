@@ -666,8 +666,8 @@ def _init_mpv(self):
     def _adjust_zoom(self, delta):
         self.zoom_level = max(0.0, min(2.5, self.zoom_level + delta))
         self.player.set_prop("video-zoom", self.zoom_level)
-        self._update_status_tag()
-       def _poll_status(self):
+
+    def _poll_status(self):
         try:
             pos = self.player.get_prop("time-pos")
             dur = self.player.get_prop("duration")
@@ -700,4 +700,3 @@ if __name__ == "__main__":
         import traceback
         with open("player_error.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
-     
