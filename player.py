@@ -684,7 +684,7 @@ class HrishikeshVideoPlayer:
             z_pct = int((2 ** self.zoom_level) * 100)
             rec_tag = " | [REC]" if self.is_recording else ""
             self.status_var.set(f"Speed: {self.current_speed:g}x | Zoom: {z_pct}%{rec_tag} | [{self.current_index + 1}/{len(self.playlist)}] {os.path.basename(self.playlist[self.current_index])}")
-         def take_snapshot(self):
+    def take_snapshot(self):
         if self.current_index < 0 or self.current_index >= len(self.playlist):
             return
         cur_file = self.playlist[self.current_index]
