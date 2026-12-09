@@ -480,23 +480,47 @@ class HrishikeshVideoPlayer:
                 except Exception:
                     pass
 
-        if os.name == "nt":
-            try:
-                import ctypes
-                from ctypes import wintypes
+               if os.name == "nt":
+            self._enable_win_drop()
 
-                self.root.update_idletasks()
-                hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
-                ctypes.windll.shell32.DragAcceptFiles(hwnd, True)
+    def _enable_win_drop(self):
+        try:
+            import ctypes
+            from ctypes import wintypes
 
-                GWL_WNDPROC = -4
-                WM_DROPFILES = 0x0233
-                WNDPROCTYPE = ctypes.WINFUNCTYPE(ctypes.c_long, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+            self.root.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
+            ctypes.windll.shell32.DragAcceptFiles(hwnd, True)
 
-                user32 = ctypes.windll.user32
-                shell32 = ctypes.windll.shell32
-                set_ptr = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
-                call_prev = user32.CallWindowProcW
+            GWL_WNDPROC = -4
+            WM_DROPFILES = 0x0233
+            WNDPROCTYPE = ctypes.WINFUNCTYPE(ctypes.c_long, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+            user32 = ctypes.windll.user32
+            shell32 = ctypes.windll.shell32
+            set_ptr = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+            call_prev = user32.CallWindowProcW
+
+            def _wnd_proc(h, msg, wp, lp):
+                if msg == WM_DROPFILES:
+                    count = shell32.DragQueryFileW(wp, 0xFFFFFFFF, None, 0)
+                    dropped = []
+                    for i in range(count):
+                        length = shell32.DragQueryFileW(wp, i, None, 0) + 1
+                        buf = ctypes.create_unicode_buffer(length)
+                        shell32.DragQueryFileW(wp, i, buf, length)
+                        if buf.value:
+                            dropped.append(buf.value)
+                    shell32.DragFinish(wp)
+                    if dropped:
+                        self.root.after(10, lambda p=dropped: self._ingest_dropped_paths(p))
+                    return 0
+                return call_prev(self._old_wndproc, h, msg, wp, lp)
+
+            self._wnd_proc_cb = WNDPROCTYPE(_wnd_proc)
+            self._old_wndproc = set_ptr(hwnd, GWL_WNDPROC, self._wnd_proc_cb)
+        except Exception:
+            pass
 
     def _wnd_proc(h, msg, wp, lp):
            if msg == WM_DROPFILES:
