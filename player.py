@@ -636,43 +636,33 @@ class HrishikeshVideoPlayer:
         if sel:
             self.play_index(sel[0])
 
-    def toggle_play(self):
-        if self.current_index == -1 and self.playlist:
-            self.play_index(0)
-            return
-        self.is_paused = not self.is_paused
-        self.player.set_prop("pause", self.is_paused)
-        self.btn_play.config(text="▶ Play" if self.is_paused else "⏸ Pause", bg="#16a34a" if self.is_paused else "#d97706")
+        def toggle_playlist(self):
+        if self.playlist_visible:
+            self.sidebar.pack_forget()
+            self.playlist_visible = False
+        else:
+            self.sidebar.pack(side="right", fill="y")
+            self.playlist_visible = True
 
-    def stop_playback(self):
-        if self.is_recording:
-            self._stop_recording()
-        self.player.command("stop")
-        self.is_paused = False
-        self.btn_play.config(text="▶ Play", bg="#16a34a")
-        self.seek_var.set(0.0)
-        self.lbl_cur.config(text="00:00")
-        self.status_var.set("Playback Stopped (Press Space to Play)")
+    def toggle_fullscreen(self):
+        self.is_fullscreen = not self.is_fullscreen
+        self.root.attributes("-fullscreen", self.is_fullscreen)
+        if self.is_fullscreen:
+            if self.playlist_visible:
+                self.sidebar.pack_forget()
+        else:
+            if self.playlist_visible:
+                self.sidebar.pack(side="right", fill="y")
 
-    def prev_track(self):
-        if self.current_index > 0:
-            self.play_index(self.current_index - 1)
+    def exit_fullscreen(self):
+        if self.is_fullscreen:
+            self.toggle_fullscreen()
 
-    def next_track(self):
-        if self.current_index + 1 < len(self.playlist):
-            self.play_index(self.current_index + 1)
-    def seek_relative(self, delta):
-        self.player.command("seek", delta, "relative+exact")
-
-    def frame_step(self):
-        self.player.command("frame-step")
-        self.is_paused = True
-        self.btn_play.config(text="▶ Play", bg="#16a34a")
-
-    def frame_back_step(self):
-        self.player.command("frame-back-step")
-        self.is_paused = True
-        self.btn_play.config(text="▶ Play", bg="#16a34a")
+    def _update_status_tag(self):
+        if 0 <= self.current_index < len(self.playlist):
+            z_pct = int((2 ** self.zoom_level) * 100)
+            rec_tag = " | [REC]" if self.is_recording else ""
+            self.status_var.set(f"Speed: {self.current_speed:g}x | Zoom: {z_pct}%{rec_tag} | [{self.current_index + 1}/{len(self.playlist)}] {os.path.basename(self.playlist[self.current_index])}")
 
     def _poll_status(self):
         try:
