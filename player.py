@@ -250,8 +250,6 @@ class MpvIpcController:
                 os.remove(self.ipc_path)
             except Exception:
                 pass
-
-
 class HrishikeshVideoPlayer:
     def __init__(self, root, initial_files=None):
         self.root = root
@@ -284,6 +282,7 @@ class HrishikeshVideoPlayer:
         self.is_muted = False
         self.is_recording = False
         self.rec_output_path = ""
+        self.loop_mode = "off"
         self.status_var = tk.StringVar(value="Ready — Drop videos or press Ctrl+O")
 
         self._build_menu()
@@ -311,6 +310,7 @@ class HrishikeshVideoPlayer:
         return None
 
     def _set_app_icon(self):
+        try:
             ico_path = self._find_asset("app.ico")
             if ico_path and os.name == "nt":
                 self.root.iconbitmap(ico_path)
@@ -318,6 +318,87 @@ class HrishikeshVideoPlayer:
             logo_path = self._find_asset("logo.png")
             if logo_path and HAS_PIL:
                 self._icon_img = ImageTk.PhotoImage(Image.open(logo_path))
+                self.root.iconphoto(True, self._icon_img)
+        except Exception:
+            pass
+
+    def _build_menu(self):
+        menubar = tk.Menu(self.root, bg="#1e2228", fg="#f3f4f6", activebackground="#2563eb", activeforeground="#ffffff")
+
+        media_menu = tk.Menu(menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
+        media_menu.add_command(label="Open File(s)...          Ctrl+O", command=self.open_files)
+        media_menu.add_command(label="Open Folder...           Ctrl+F", command=self.open_folder)
+        media_menu.add_separator()
+        media_menu.add_command(label="Quit                     Ctrl+Q", command=self._on_close)
+        menubar.add_cascade(label="Media", menu=media_menu)
+
+        play_menu = tk.Menu(menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
+        play_menu.add_command(label="Play / Pause             Space", command=self.toggle_play)
+        play_menu.add_command(label="Stop                     X", command=self.stop_playback)
+        play_menu.add_command(label="Previous                 P", command=self.prev_track)
+        play_menu.add_command(label="Next                     N", command=self.next_track)
+        play_menu.add_separator()
+        play_menu.add_command(label="Step Forward 1 Frame     E", command=self.frame_step)
+        play_menu.add_command(label="Step Backward 1 Frame    D", command=self.frame_back_step)
+        play_menu.add_separator()
+        play_menu.add_command(label="Speed Faster             +", command=lambda: self.step_speed(1))
+        play_menu.add_command(label="Speed Slower             -", command=lambda: self.step_speed(-1))
+        play_menu.add_command(label="Normal Speed (1.0x)      1", command=lambda: self.set_speed(1.0))
+        menubar.add_cascade(label="Playback", menu=play_menu)
+
+        video_menu = tk.Menu(menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
+        video_menu.add_command(label="Fullscreen               F", command=self.toggle_fullscreen)
+        video_menu.add_command(label="Take Snapshot (.jpeg)    S", command=self.take_snapshot)
+        video_menu.add_command(label="Record Video (.mp4)      C", command=self.toggle_record)
+        video_menu.add_command(label="Reset Zoom & Pan         R", command=self.reset_zoom)
+        video_menu.add_command(label="Toggle Playlist          L", command=self.toggle_playlist)
+        video_menu.add_command(label="Toggle Loop              O", command=self.toggle_loop)
+        menubar.add_cascade(label="Video", menu=video_menu)
+
+        self.root.config(menu=menubar)
+
+    def _build_ui(self):
+        self.body = tk.Frame(self.root, bg="#000000")
+        self.body.pack(fill="both", expand=True)
+
+        self.video_frame = tk.Frame(self.body, bg="#000000")
+        self.video_frame.pack(side="left", fill="both", expand=True)
+
+        self.sidebar = tk.Frame(self.body, bg="#181b20", width=290)
+        self.sidebar.pack(side="right", fill="y")
+        self.sidebar.pack_propagate(False)
+
+        sb_hdr = tk.Frame(self.sidebar, bg="#20242b", padx=10, pady=8)
+        sb_hdr.pack(fill="x")
+        tk.Label(sb_hdr, text="Playlist", font=("Segoe UI", 10, "bold"), bg="#20242b", fg="#f9fafb").pack(side="left")
+        tk.Button(sb_hdr, text="Clear", font=("Segoe UI", 8), bg="#374151", fg="#f9fafb", relief="flat", padx=8, command=self.clear_playlist).pack(side="right")
+        tk.Button(sb_hdr, text="+ Folder", font=("Segoe UI", 8, "bold"), bg="#2563eb", fg="#ffffff", relief="flat", padx=8, command=self.open_folder).pack(side="right", padx=(0, 6))
+
+        list_wrap = tk.Frame(self.sidebar, bg="#181b20")
+        list_wrap.pack(fill="both", expand=True, padx=6, pady=6)
+
+        self.listbox = tk.Listbox(list_wrap, bg="#121417", fg="#e5e7eb", selectbackground="#2563eb", selectforeground="#ffffff", font=("Segoe UI", 9), borderwidth=0, highlightthickness=0, activestyle="none")
+        sb_scroll = ttk.Scrollbar(list_wrap, orient="vertical", command=self.listbox.yview)
+        self.listbox.configure(yscrollcommand=sb_scroll.set)
+        self.listbox.pack(side="left", fill="both", expand=True)
+        sb_scroll.pack(side="right", fill="y")
+        self.listbox.bind("<Double-Button-1>", self._on_playlist_double_click)
+
+        self.controls = tk.Frame(self.root, bg="#181b20", padx=12, pady=8)
+        self.controls.pack(fill="x", side="bottom")
+
+        t_row = tk.Frame(self.controls, bg="#181b20")
+        t_row.pack(fill="x", pady=(0, 6))
+
+        self.lbl_cur = tk.Label(t_row, text="00:00", font=("Segoe UI", 9, "bold"), bg="#181b20", fg="#e5e7eb", width=7)
+        self.lbl_cur.pack(side="left")
+
+        self.seek_var = tk.DoubleVar(value=0.0)
+        self.seek_slider = tk.Scale(t_row, from_=0.0, to=100.0, orient="horizontal", variable=self.seek_var, showvalue=False, bg="#181b20", fg="#3b82f6", troughcolor="#374151", activebackground="#60a5fa", highlightthickness=0, bd=0, sliderrelief="flat")
+        self.seek_slider.pack(side="left", fill="x", expand=True, padx=8)
+        self.seek_slider.bind("<ButtonPress-1>", self._on_seek_press)
+        self.seek_slider.bind("<ButtonRelease-1>", self._on_seek_release)
+
         self.lbl_tot = tk.Label(t_row, text="00:00", font=("Segoe UI", 9, "bold"), bg="#181b20", fg="#9ca3af", width=7)
         self.lbl_tot.pack(side="right")
 
@@ -341,6 +422,9 @@ class HrishikeshVideoPlayer:
         self.btn_rec = tk.Button(b_row, text="⏺ Rec", font=("Segoe UI", 9, "bold"), bg="#374151", fg="#f87171", relief="flat", padx=9, pady=4, bd=0, command=self.toggle_record)
         self.btn_rec.pack(side="left", padx=2)
 
+        self.btn_loop = tk.Button(b_row, text="🔁 Off", **btn_style, command=self.toggle_loop)
+        self.btn_loop.pack(side="left", padx=2)
+
         spd_frame = tk.Frame(b_row, bg="#181b20")
         spd_frame.pack(side="left", padx=(10, 0))
         tk.Button(spd_frame, text="➖", **btn_style, command=lambda: self.step_speed(-1)).pack(side="left", padx=1)
@@ -349,19 +433,7 @@ class HrishikeshVideoPlayer:
         tk.Button(spd_frame, text="➕", **btn_style, command=lambda: self.step_speed(1)).pack(side="left", padx=1)
 
         tk.Button(b_row, text="⛶ Full", **btn_style, command=self.toggle_fullscreen).pack(side="right", padx=(4, 0))
-        tk.Button(b_row, text="☰ List", **btn_style, command=self.toggle_playlist).pack(side="right", padx=2)
-
-        self.vol_var = tk.IntVar(value=100)
-        self.vol_slider = tk.Scale(b_row, from_=0, to=100, orient="horizontal", variable=self.vol_var, showvalue=False, length=75, bg="#181b20", troughcolor="#374151", highlightthickness=0, bd=0, command=self._on_volume_change)
-        self.vol_slider.pack(side="right", padx=(2, 6))
-
-        self.btn_mute = tk.Button(b_row, text="🔊", **btn_style, command=self.toggle_mute)
-        self.btn_mute.pack(side="right", padx=2)
-
-        status_bar = tk.Label(self.root, textvariable=self.status_var, anchor="w", bg="#121417", fg="#9ca3af", font=("Segoe UI", 8), padx=10, pady=3)
-        status_bar.pack(fill="x", side="bottom")
-
-    def _init_mpv(self):
+def _init_mpv(self):
         self.video_frame.update_idletasks()
         wid = self.video_frame.winfo_id()
         self.player = MpvIpcController(wid)
@@ -399,6 +471,8 @@ class HrishikeshVideoPlayer:
         self.root.bind("<M>", lambda e: self.toggle_mute())
         self.root.bind("<l>", lambda e: self.toggle_playlist())
         self.root.bind("<L>", lambda e: self.toggle_playlist())
+        self.root.bind("<o>", lambda e: self.toggle_loop())
+        self.root.bind("<O>", lambda e: self.toggle_loop())
         self.root.bind("<n>", lambda e: self.next_track())
         self.root.bind("<N>", lambda e: self.next_track())
         self.root.bind("<p>", lambda e: self.prev_track())
@@ -516,6 +590,7 @@ class HrishikeshVideoPlayer:
         sel = self.listbox.curselection()
         if sel:
             self.play_index(sel[0])
+
     def toggle_play(self):
         if self.current_index == -1 and self.playlist:
             self.play_index(0)
@@ -591,7 +666,6 @@ class HrishikeshVideoPlayer:
 
     def _on_mouse_wheel(self, event):
         self._adjust_zoom(0.15 if event.delta > 0 else -0.15)
-
     def _adjust_zoom(self, delta):
         self.zoom_level = max(0.0, min(2.5, self.zoom_level + delta))
         self.player.set_prop("video-zoom", self.zoom_level)
@@ -685,10 +759,10 @@ class HrishikeshVideoPlayer:
                 self.lbl_tot.config(text=format_time(dur))
                 if not self.is_seeking:
                     self.seek_var.set((pos / dur) * 100.0)
-            if eof and not self.is_paused and getattr(self, "loop_mode", "off") != "one":
+            if eof and not self.is_paused and self.loop_mode != "one":
                 if self.current_index + 1 < len(self.playlist):
                     self.next_track()
-                elif getattr(self, "loop_mode", "off") == "all" and self.playlist:
+                elif self.loop_mode == "all" and self.playlist:
                     self.play_index(0)
         except Exception:
             pass
@@ -711,3 +785,4 @@ if __name__ == "__main__":
         import traceback
         with open("player_error.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
+
