@@ -1,4 +1,4 @@
-name: Build Hrishikesh Video Player EXE
+name: Build Hrishikes Video Player EXE
 on: [push]
 
 jobs:
@@ -12,8 +12,7 @@ jobs:
       - name: Install PyInstaller, Pillow, mpv.exe, and Build Custom Icon
         shell: pwsh
         run: |
-          pip install pyinstaller Pillow
-          pyinstaller --onefile --windowed --icon "app.ico" --collect-all tkinterdnd2 --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "Hrishikesh Video Player" $pyFile
+          pip install pyinstaller Pillow tkinterdnd2
           choco install mpvio -y --no-progress
           New-Item -ItemType Directory -Force -Path "bundled_mpv" | Out-Null
 
@@ -34,12 +33,13 @@ jobs:
       - name: Build Windows EXE
         shell: pwsh
         run: |
+          pip install autopep8
           $pyFile = (Get-ChildItem -Filter "*.py" | Select-Object -First 1).Name
-          pyinstaller --onefile --windowed --icon "app.ico" --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "Hrishikesh Video Player" $pyFile
+          autopep8 --in-place --select=E101,E111,E117,W191 $pyFile
+          pyinstaller --onefile --windowed --icon "app.ico" --collect-all tkinterdnd2 --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikeshVideoPlayer" $pyFile
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
           name: HrishikeshVideoPlayer-Windows
           path: dist/*.exe
           if-no-files-found: error
-
