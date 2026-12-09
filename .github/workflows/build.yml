@@ -1,8 +1,8 @@
-name: Build Hrishikesh Video Player EXE
+name: Build Hrishikesh Video Player (Windows & Linux)
 on: [push]
 
 jobs:
-  build:
+  build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,4 +33,79 @@ jobs:
         with:
           name: HrishikeshVideoPlayer-Windows
           path: dist/*.exe
+          if-no-files-found: error
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Tools and Generate Icon
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev
+          pip install Pillow autopep8
+          python -c "from PIL import Image, ImageDraw; img=Image.new('RGBA',(256,256),(0,0,0,0)); d=ImageDraw.Draw(img); d.rounded_rectangle([12,12,244,244],radius=54,fill=(37,99,235,255)); d.rounded_rectangle([24,24,232,232],radius=44,outline=(249,115,22,255),width=8); d.polygon([(96,74),(96,182),(186,128)],fill=(255,255,255,255)); img.save('logo.png')"
+
+      - name: Build Linux Mint .deb
+        run: |
+          autopep8 --in-place --aggressive player.py
+          python -m py_compile player.py
+
+          APP_NAME="hrishikesh-video-player"
+          VERSION="1.0.0"
+          PKG_DIR="${APP_NAME}_${VERSION}_all"
+
+          mkdir -p "$PKG_DIR/DEBIAN"
+          mkdir -p "$PKG_DIR/usr/bin"
+          mkdir -p "$PKG_DIR/usr/share/$APP_NAME"
+          mkdir -p "$PKG_DIR/usr/share/applications"
+          mkdir -p "$PKG_DIR/usr/share/icons/hicolor/256x256/apps"
+
+          cp player.py "$PKG_DIR/usr/share/$APP_NAME/player.py"
+          cp logo.png "$PKG_DIR/usr/share/$APP_NAME/logo.png"
+          cp logo.png "$PKG_DIR/usr/share/icons/hicolor/256x256/apps/$APP_NAME.png"
+
+          cat << 'EOF' > "$PKG_DIR/usr/bin/$APP_NAME"
+          #!/bin/bash
+          exec /usr/bin/python3 /usr/share/hrishikesh-video-player/player.py "$@"
+          EOF
+          chmod 755 "$PKG_DIR/usr/bin/$APP_NAME"
+
+          cat << 'EOF' > "$PKG_DIR/usr/share/applications/$APP_NAME.desktop"
+          [Desktop Entry]
+          Name=Hrishikesh Video Player
+          Comment=MPV-powered Video Player with Frame Step, Zoom & Clip Recording
+          Exec=/usr/bin/hrishikesh-video-player %F
+          Icon=hrishikesh-video-player
+          Terminal=false
+          Type=Application
+          Categories=AudioVideo;Video;Player;
+          MimeType=video/mp4;video/x-matroska;video/x-msvideo;video/quicktime;video/webm;video/mp2t;video/x-ms-asf;
+          StartupWMClass=Tk
+          EOF
+
+          cat << 'EOF' > "$PKG_DIR/DEBIAN/control"
+          Package: hrishikesh-video-player
+          Version: 1.0.0
+          Section: video
+          Priority: optional
+          Architecture: all
+          Depends: python3, python3-tk, python3-pil, python3-pil.imagetk, mpv, zenity
+          Maintainer: Hrishikesh <hrishikesh@local>
+          Description: Hrishikesh Video Player
+           Lightweight MPV-powered video player with frame-by-frame stepping,
+           mouse zoom/pan, snapshots, and lossless segment recording.
+          EOF
+
+          dpkg-deb --build "$PKG_DIR"
+
+      - name: Upload DEB
+        uses: actions/upload-artifact@v4
+        with:
+          name: HrishikeshVideoPlayer-Linux-Mint
+          path: "*.deb"
           if-no-files-found: error
