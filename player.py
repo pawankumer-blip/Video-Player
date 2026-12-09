@@ -432,7 +432,7 @@ class HrishikeshVideoPlayer:
         self.vol_var = tk.IntVar(value=100)
         self.vol_slider = tk.Scale(b_row, from_=0, to=100, orient="horizontal", variable=self.vol_var, showvalue=False, length=75, bg="#181b20", troughcolor="#374151", highlightthickness=0, bd=0, command=self._on_volume_change)
         self.vol_slider.pack(side="right", padx=(2, 6))
-def _init_mpv(self):
+def _init_mpv(self):      
         self.video_frame.update_idletasks()
         wid = self.video_frame.winfo_id()
         self.player = MpvIpcController(wid)
@@ -444,6 +444,7 @@ def _init_mpv(self):
         self.video_frame.bind("<ButtonPress-1>", self._on_pan_start)
         self.video_frame.bind("<B1-Motion>", self._on_pan_move)
         self.video_frame.bind("<Button-3>", lambda e: self.reset_zoom())
+
 
 def _bind_shortcuts(self):
         self.root.bind("<space>", lambda e: self.toggle_play())
