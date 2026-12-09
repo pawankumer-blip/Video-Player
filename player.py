@@ -432,10 +432,7 @@ class HrishikeshVideoPlayer:
         self.vol_var = tk.IntVar(value=100)
         self.vol_slider = tk.Scale(b_row, from_=0, to=100, orient="horizontal", variable=self.vol_var, showvalue=False, length=75, bg="#181b20", troughcolor="#374151", highlightthickness=0, bd=0, command=self._on_volume_change)
         self.vol_slider.pack(side="right", padx=(2, 6))
-        self.status_var = tk.StringVar(value="Hrishikesh Video player Ready — Drop videos/folders | Shortcuts: Space=Play, X=Stop, +/-=Speed, S=Snap(.jpeg), C=Record(.mp4)")
-        tk.Label(self.controls, textvariable=self.status_var, font=("Segoe UI", 8), bg="#181b20", fg="#9ca3af", anchor="w").pack(fill="x", pady=(5, 0))
-
-    def _init_mpv(self):
+def _init_mpv(self):
         self.video_frame.update_idletasks()
         wid = self.video_frame.winfo_id()
         self.player = MpvIpcController(wid)
@@ -489,53 +486,12 @@ class HrishikeshVideoPlayer:
 
     def _setup_drag_and_drop(self):
         if HAS_DND:
-            for widget in (self.root, self.sidebar, self.listbox, self.controls):
+            for widget in (self.root, self.body, self.video_frame, self.sidebar, self.listbox, self.controls):
                 try:
                     widget.drop_target_register(DND_FILES)
                     widget.dnd_bind("<<Drop>>", self._on_drop_files)
                 except Exception:
                     pass
-        if os.name == "nt":
-            self._enable_win_drop()
-
-    def _enable_win_drop(self):
-        try:
-            import ctypes
-            from ctypes import wintypes
-
-            self.root.update_idletasks()
-            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
-            ctypes.windll.shell32.DragAcceptFiles(hwnd, True)
-
-            GWL_WNDPROC = -4
-            WM_DROPFILES = 0x0233
-            WNDPROCTYPE = ctypes.WINFUNCTYPE(ctypes.c_long, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-
-            user32 = ctypes.windll.user32
-            shell32 = ctypes.windll.shell32
-            set_ptr = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
-            call_prev = user32.CallWindowProcW
-
-            def _wnd_proc(h, msg, wp, lp):
-                if msg == WM_DROPFILES:
-                    count = shell32.DragQueryFileW(wp, 0xFFFFFFFF, None, 0)
-                    dropped = []
-                    for i in range(count):
-                        length = shell32.DragQueryFileW(wp, i, None, 0) + 1
-                        buf = ctypes.create_unicode_buffer(length)
-                        shell32.DragQueryFileW(wp, i, buf, length)
-                        if buf.value:
-                            dropped.append(buf.value)
-                    shell32.DragFinish(wp)
-                    if dropped:
-                        self.root.after(10, lambda p=dropped: self._ingest_dropped_paths(p))
-                    return 0
-                return call_prev(self._old_wndproc, h, msg, wp, lp)
-
-            self._wnd_proc_cb = WNDPROCTYPE(_wnd_proc)
-            self._old_wndproc = set_ptr(hwnd, GWL_WNDPROC, self._wnd_proc_cb)
-        except Exception:
-            pass
 
     def _on_drop_files(self, event):
         raw = event.data or ""
@@ -635,54 +591,6 @@ class HrishikeshVideoPlayer:
         sel = self.listbox.curselection()
         if sel:
             self.play_index(sel[0])
-    def _on_seek_press(self, event):
-        self.is_seeking = True
-
-    def _on_seek_release(self, event):
-        self.is_seeking = False
-        dur = self.player.get_prop("duration")
-        if dur and dur > 0:
-            target_sec = (self.seek_var.get() / 100.0) * dur
-            self.player.command("seek", target_sec, "absolute+exact")
-
-    def _on_volume_change(self, val):
-        self.player.set_prop("volume", int(float(val)))
-
-    def toggle_mute(self):
-        self.is_muted = not self.is_muted
-        self.player.set_prop("mute", self.is_muted)
-        self.btn_mute.config(text="🔇" if self.is_muted else "🔊")
-
-    def _on_mouse_wheel(self, event):
-        self._adjust_zoom(0.15 if event.delta > 0 else -0.15)
-
-    def _adjust_zoom(self, delta):
-        self.zoom_level = max(0.0, min(2.5, self.zoom_level + delta))
-        self.player.set_prop("video-zoom", self.zoom_level)
-        self._update_status_tag()
-
-    def _on_pan_start(self, event):
-        self._drag_start = (event.x, event.y)
-
-    def _on_pan_move(self, event):
-        if self.zoom_level <= 0.0 or not self._drag_start:
-            return
-        dx = (event.x - self._drag_start[0]) / max(1, self.video_frame.winfo_width())
-        dy = (event.y - self._drag_start[1]) / max(1, self.video_frame.winfo_height())
-        self._drag_start = (event.x, event.y)
-        self.pan_x = max(-0.8, min(0.8, self.pan_x + dx))
-        self.pan_y = max(-0.8, min(0.8, self.pan_y + dy))
-        self.player.set_prop("video-pan-x", self.pan_x)
-        self.player.set_prop("video-pan-y", self.pan_y)
-
-    def reset_zoom(self):
-        self.zoom_level = 0.0
-        self.pan_x = 0.0
-        self.pan_y = 0.0
-        self.player.set_prop("video-zoom", 0.0)
-        self.player.set_prop("video-pan-x", 0.0)
-        self.player.set_prop("video-pan-y", 0.0)
-        self._update_status_tag()
 
     def toggle_play(self):
         if self.current_index == -1 and self.playlist:
@@ -723,82 +631,43 @@ class HrishikeshVideoPlayer:
         self.is_paused = True
         self.btn_play.config(text="▶ Play", bg="#16a34a")
 
-    def exit_fullscreen(self):
-        if self.is_fullscreen:
-            self.toggle_fullscreen()
+    def step_speed(self, direction):
+        cur = min(SPEED_STEPS, key=lambda x: abs(x - self.current_speed))
+        idx = max(0, min(len(SPEED_STEPS) - 1, SPEED_STEPS.index(cur) + direction))
+        self.set_speed(SPEED_STEPS[idx])
 
-    def _update_status_tag(self):
-        if 0 <= self.current_index < len(self.playlist):
-            z_pct = int((2 ** self.zoom_level) * 100)
-            rec_tag = " | [REC]" if self.is_recording else ""
-            self.status_var.set(f"Speed: {self.current_speed:g}x | Zoom: {z_pct}%{rec_tag} | [{self.current_index + 1}/{len(self.playlist)}] {os.path.basename(self.playlist[self.current_index])}")
-    def take_snapshot(self):
-        if self.current_index < 0 or self.current_index >= len(self.playlist):
-            return
-        cur_file = self.playlist[self.current_index]
-        pic_dir = get_pictures_dir()
-        pos = self.player.get_prop("time-pos") or 0
-        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        stem = os.path.splitext(os.path.basename(cur_file))[0]
-        out_jpg = os.path.join(pic_dir, f"{stem}_{int(pos)}s_{stamp}.jpeg")
-        self.player.command("screenshot-to-file", out_jpg, "video")
-        self.status_var.set(f"Snapshot saved (.jpeg): {out_jpg}")
+    def set_speed(self, spd):
+        self.current_speed = spd
+        self.player.set_prop("speed", spd)
+        self.btn_speed_lbl.config(text=f"{spd:g}x", bg="#2563eb" if spd == 1.0 else "#d97706")
+        self._update_status_tag()
 
-    def toggle_record(self):
-        if self.is_recording:
-            self._stop_recording()
-        else:
-            self._start_recording()
+    def _on_seek_press(self, event):
+        self.is_seeking = True
 
-    def _start_recording(self):
-        if self.current_index < 0 or self.current_index >= len(self.playlist):
-            return
-        cur_file = self.playlist[self.current_index]
-        vid_dir = get_videos_dir()
-        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        stem = os.path.splitext(os.path.basename(cur_file))[0]
-        self.rec_output_path = os.path.join(vid_dir, f"{stem}_clip_{stamp}.mp4")
-        self.player.set_prop("stream-record", self.rec_output_path)
-        self.is_recording = True
-        self.btn_rec.config(text="⏹ Stop Rec", bg="#dc2626", fg="#ffffff")
-        self.status_var.set(f"RECORDING MP4 -> {self.rec_output_path}")
+    def _on_seek_release(self, event):
+        self.is_seeking = False
+        dur = self.player.get_prop("duration")
+        if dur and dur > 0:
+            target_sec = (self.seek_var.get() / 100.0) * dur
+            self.player.command("seek", target_sec, "absolute+exact")
 
-    def _stop_recording(self):
-        self.player.set_prop("stream-record", "")
-        self.is_recording = False
-        self.btn_rec.config(text="⏺ Rec", bg="#374151", fg="#f87171")
-        if self.rec_output_path:
-            self.status_var.set(f"Recording Saved (.mp4): {self.rec_output_path}")
+    def _on_volume_change(self, val):
+        self.player.set_prop("volume", int(float(val)))
 
-    def toggle_playlist(self):
-        if self.playlist_visible:
-            self.sidebar.pack_forget()
-            self.playlist_visible = False
-        else:
-            self.sidebar.pack(side="right", fill="y")
-            self.playlist_visible = True
+    def toggle_mute(self):
+        self.is_muted = not self.is_muted
+        self.player.set_prop("mute", self.is_muted)
+        self.btn_mute.config(text="🔇" if self.is_muted else "🔊")
 
-    def toggle_fullscreen(self):
-        self.is_fullscreen = not self.is_fullscreen
-        self.root.attributes("-fullscreen", self.is_fullscreen)
-        if self.is_fullscreen:
-            if self.playlist_visible:
-                self.sidebar.pack_forget()
-        else:
-            if self.playlist_visible:
-                self.sidebar.pack(side="right", fill="y")
+    def _on_mouse_wheel(self, event):
+        self._adjust_zoom(0.15 if event.delta > 0 else -0.15)
 
-    def exit_fullscreen(self):
-        if self.is_fullscreen:
-            self.toggle_fullscreen()
-
-    def _update_status_tag(self):
-        if 0 <= self.current_index < len(self.playlist):
-            z_pct = int((2 ** self.zoom_level) * 100)
-            rec_tag = " | [REC]" if self.is_recording else ""
-            self.status_var.set(f"Speed: {self.current_speed:g}x | Zoom: {z_pct}%{rec_tag} | [{self.current_index + 1}/{len(self.playlist)}] {os.path.basename(self.playlist[self.current_index])}")
-    
-    def _poll_status(self):
+    def _adjust_zoom(self, delta):
+        self.zoom_level = max(0.0, min(2.5, self.zoom_level + delta))
+        self.player.set_prop("video-zoom", self.zoom_level)
+        self._update_status_tag()
+       def _poll_status(self):
         try:
             pos = self.player.get_prop("time-pos")
             dur = self.player.get_prop("duration")
@@ -820,9 +689,15 @@ class HrishikeshVideoPlayer:
         self.player.terminate()
         self.root.destroy()
 
-if __name__ == "__main__":
-    root = TkinterDnD.Tk() if HAS_DND else tk.Tk()
-    files_arg = [f for f in sys.argv[1:] if os.path.isfile(f) and f.lower().endswith(VIDEO_EXTS)]
-    HrishikeshVideoPlayer(root, initial_files=files_arg)
-    root.mainloop()
 
+if __name__ == "__main__":
+    try:
+        root = TkinterDnD.Tk() if HAS_DND else tk.Tk()
+        files_arg = [f for f in sys.argv[1:] if os.path.isfile(f) and f.lower().endswith(VIDEO_EXTS)]
+        HrishikeshVideoPlayer(root, initial_files=files_arg)
+        root.mainloop()
+    except Exception:
+        import traceback
+        with open("player_error.txt", "w", encoding="utf-8") as f:
+            f.write(traceback.format_exc())
+     
