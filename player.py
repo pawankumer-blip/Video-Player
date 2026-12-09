@@ -684,7 +684,7 @@ class HrishikeshVideoPlayer:
         self.player.set_prop("video-pan-y", 0.0)
         self._update_status_tag()
 
-   def toggle_play(self):
+    def toggle_play(self):
         if self.current_index == -1 and self.playlist:
             self.play_index(0)
             return
