@@ -1,4 +1,4 @@
-name: Build Hrishikes Video Player EXE
+name: Build Hrishikesh Video Player EXE
 on: [push]
 
 jobs:
@@ -12,7 +12,7 @@ jobs:
       - name: Install PyInstaller, Pillow, mpv.exe, and Build Custom Icon
         shell: pwsh
         run: |
-          pip install pyinstaller Pillow tkinterdnd2 autopep8
+          pip install pyinstaller Pillow tkinterdnd2
           choco install mpvio -y --no-progress
           New-Item -ItemType Directory -Force -Path "bundled_mpv" | Out-Null
 
@@ -21,11 +21,10 @@ jobs:
           Copy-Item -Path "$($mpvExe.DirectoryName)\*.dll" -Destination "bundled_mpv\" -ErrorAction SilentlyContinue
 
           python -c "from PIL import Image, ImageDraw; img=Image.new('RGBA',(256,256),(0,0,0,0)); d=ImageDraw.Draw(img); d.rounded_rectangle([12,12,244,244],radius=54,fill=(37,99,235,255)); d.rounded_rectangle([24,24,232,232],radius=44,outline=(249,115,22,255),width=8); d.polygon([(96,74),(96,182),(186,128)],fill=(255,255,255,255)); img.save('logo.png'); img.save('app.ico',format='ICO',sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
-      - name: Patch and Build Windows EXE
+      - name: Fix player.py and Build Windows EXE
         shell: pwsh
         run: |
-          python -c "p='player.py'; t=open(p,encoding='utf-8').read().replace('self._enable_win_drop()','pass'); t=t.replace('def _poll_status(self):','def step_speed(self,d):\n        c=min(SPEED_STEPS,key=lambda x:abs(x-self.current_speed));self.set_speed(SPEED_STEPS[max(0,min(len(SPEED_STEPS)-1,SPEED_STEPS.index(c)+d))])\n    def set_speed(self,s):\n        self.current_speed=s;self.player.set_prop(\'speed\',s);self.btn_speed_lbl.config(text=f\'{s:g}x\',bg=\'#2563eb\' if s==1.0 else \'#d97706\');self._update_status_tag()\n    def _poll_status(self):'); open(p,'w',encoding='utf-8').write(t)"
-          autopep8 --in-place --select=E101,E111,E117,W191 player.py
+          python -c "import re; p='player.py'; t=open(p,encoding='utf-8').read(); t=re.sub(r'def _init_mpv\(self\):.*?self\.player = MpvIpcController\(wid\)', '    def _init_mpv(self):\n        self.video_frame.update_idletasks()\n        wid = self.video_frame.winfo_id()\n        self.player = MpvIpcController(wid)', t, flags=re.S); t=t.replace('self._enable_win_drop()','pass'); t=t.replace('def _poll_status(self):','def step_speed(self,d):\n        c=min(SPEED_STEPS,key=lambda x:abs(x-self.current_speed));self.set_speed(SPEED_STEPS[max(0,min(len(SPEED_STEPS)-1,SPEED_STEPS.index(c)+d))])\n    def set_speed(self,s):\n        self.current_speed=s;self.player.set_prop(\'speed\',s);self.btn_speed_lbl.config(text=f\'{s:g}x\',bg=\'#2563eb\' if s==1.0 else \'#d97706\');self._update_status_tag()\n    def _poll_status(self):'); open(p,'w',encoding='utf-8').write(t)"
           pyinstaller --onefile --windowed --icon "app.ico" --collect-all tkinterdnd2 --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikeshVideoPlayer" player.py
       - name: Upload EXE
         uses: actions/upload-artifact@v4
