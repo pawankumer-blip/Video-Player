@@ -684,7 +684,72 @@ class HrishikeshVideoPlayer:
             z_pct = int((2 ** self.zoom_level) * 100)
             rec_tag = " | [REC]" if self.is_recording else ""
             self.status_var.set(f"Speed: {self.current_speed:g}x | Zoom: {z_pct}%{rec_tag} | [{self.current_index + 1}/{len(self.playlist)}] {os.path.basename(self.playlist[self.current_index])}")
+         def take_snapshot(self):
+        if self.current_index < 0 or self.current_index >= len(self.playlist):
+            return
+        cur_file = self.playlist[self.current_index]
+        pic_dir = get_pictures_dir()
+        pos = self.player.get_prop("time-pos") or 0
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        stem = os.path.splitext(os.path.basename(cur_file))[0]
+        out_jpg = os.path.join(pic_dir, f"{stem}_{int(pos)}s_{stamp}.jpeg")
+        self.player.command("screenshot-to-file", out_jpg, "video")
+        self.status_var.set(f"Snapshot saved (.jpeg): {out_jpg}")
 
+    def toggle_record(self):
+        if self.is_recording:
+            self._stop_recording()
+        else:
+            self._start_recording()
+
+    def _start_recording(self):
+        if self.current_index < 0 or self.current_index >= len(self.playlist):
+            return
+        cur_file = self.playlist[self.current_index]
+        vid_dir = get_videos_dir()
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        stem = os.path.splitext(os.path.basename(cur_file))[0]
+        self.rec_output_path = os.path.join(vid_dir, f"{stem}_clip_{stamp}.mp4")
+        self.player.set_prop("stream-record", self.rec_output_path)
+        self.is_recording = True
+        self.btn_rec.config(text="⏹ Stop Rec", bg="#dc2626", fg="#ffffff")
+        self.status_var.set(f"RECORDING MP4 -> {self.rec_output_path}")
+
+    def _stop_recording(self):
+        self.player.set_prop("stream-record", "")
+        self.is_recording = False
+        self.btn_rec.config(text="⏺ Rec", bg="#374151", fg="#f87171")
+        if self.rec_output_path:
+            self.status_var.set(f"Recording Saved (.mp4): {self.rec_output_path}")
+
+    def toggle_playlist(self):
+        if self.playlist_visible:
+            self.sidebar.pack_forget()
+            self.playlist_visible = False
+        else:
+            self.sidebar.pack(side="right", fill="y")
+            self.playlist_visible = True
+
+    def toggle_fullscreen(self):
+        self.is_fullscreen = not self.is_fullscreen
+        self.root.attributes("-fullscreen", self.is_fullscreen)
+        if self.is_fullscreen:
+            if self.playlist_visible:
+                self.sidebar.pack_forget()
+        else:
+            if self.playlist_visible:
+                self.sidebar.pack(side="right", fill="y")
+
+    def exit_fullscreen(self):
+        if self.is_fullscreen:
+            self.toggle_fullscreen()
+
+    def _update_status_tag(self):
+        if 0 <= self.current_index < len(self.playlist):
+            z_pct = int((2 ** self.zoom_level) * 100)
+            rec_tag = " | [REC]" if self.is_recording else ""
+            self.status_var.set(f"Speed: {self.current_speed:g}x | Zoom: {z_pct}%{rec_tag} | [{self.current_index + 1}/{len(self.playlist)}] {os.path.basename(self.playlist[self.current_index])}")
+    
     def _poll_status(self):
         try:
             pos = self.player.get_prop("time-pos")
