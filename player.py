@@ -471,7 +471,7 @@ class HrishikeshVideoPlayer:
         self.root.bind("<minus>", lambda e: self.step_speed(-1))
         self.root.bind("<KP_Subtract>", lambda e: self.step_speed(-1))
         self.root.bind("<1>", lambda e: self.set_speed(1.0))
-        def _setup_drag_and_drop(self):
+    def _setup_drag_and_drop(self):
         if HAS_DND:
             for widget in (self.root, self.sidebar, self.listbox, self.controls):
                 try:
@@ -498,11 +498,11 @@ class HrishikeshVideoPlayer:
                 set_ptr = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
                 call_prev = user32.CallWindowProcW
 
-                def _wnd_proc(h, msg, wp, lp):
-                    if msg == WM_DROPFILES:
-                        count = shell32.DragQueryFileW(wp, 0xFFFFFFFF, None, 0)
-                        dropped = []
-                        for i in range(count):
+    def _wnd_proc(h, msg, wp, lp):
+           if msg == WM_DROPFILES:
+               count = shell32.DragQueryFileW(wp, 0xFFFFFFFF, None, 0)
+                 dropped = []
+                for i in range(count):
                             length = shell32.DragQueryFileW(wp, i, None, 0) + 1
                             buf = ctypes.create_unicode_buffer(length)
                             shell32.DragQueryFileW(wp, i, buf, length)
