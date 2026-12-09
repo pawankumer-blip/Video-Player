@@ -741,7 +741,7 @@ class HrishikeshVideoPlayer:
             self.status_var.set(f"Recording started at {format_time(self.rec_start_pos)}...")
 
     def _stop_recording(self):
-       end_pos = self.player.get_prop("time-pos")
+        end_pos = self.player.get_prop("time-pos")
         self.is_recording = False
         self.btn_rec.config(text="⏺ Rec", bg="#374151", fg="#f87171")
         if self.rec_output_path and end_pos is not None and float(end_pos) > getattr(self, "rec_start_pos", 0.0):
