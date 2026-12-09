@@ -445,7 +445,7 @@ class HrishikeshVideoPlayer:
         self.video_frame.bind("<B1-Motion>", self._on_pan_move)
         self.video_frame.bind("<Button-3>", lambda e: self.reset_zoom())
 
-    def _bind_shortcuts(self):
+ def _bind_shortcuts(self):
         self.root.bind("<space>", lambda e: self.toggle_play())
         self.root.bind("<x>", lambda e: self.stop_playback())
         self.root.bind("<X>", lambda e: self.stop_playback())
