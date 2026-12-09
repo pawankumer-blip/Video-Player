@@ -636,7 +636,7 @@ class HrishikeshVideoPlayer:
         if sel:
             self.play_index(sel[0])
 
-        def toggle_playlist(self):
+    def toggle_playlist(self):
         if self.playlist_visible:
             self.sidebar.pack_forget()
             self.playlist_visible = False
@@ -657,6 +657,7 @@ class HrishikeshVideoPlayer:
     def exit_fullscreen(self):
         if self.is_fullscreen:
             self.toggle_fullscreen()
+
 
     def _update_status_tag(self):
         if 0 <= self.current_index < len(self.playlist):
