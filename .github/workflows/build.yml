@@ -13,6 +13,7 @@ jobs:
         shell: pwsh
         run: |
           pip install pyinstaller Pillow
+          pyinstaller --onefile --windowed --icon "app.ico" --collect-all tkinterdnd2 --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" $pyFile
           choco install mpvio -y --no-progress
           New-Item -ItemType Directory -Force -Path "bundled_mpv" | Out-Null
 
