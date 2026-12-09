@@ -15,6 +15,11 @@ try:
     HAS_PIL = True
 except ImportError:
     HAS_PIL = False
+try:
+    from tkinterdnd2 import TkinterDnD, DND_FILES
+    HAS_DND = True
+except ImportError:
+    HAS_DND = False
 
 VIDEO_EXTS = (".mp4", ".265", ".h265", ".mkv", ".avi", ".mov", ".ts", ".m4v", ".webm")
 
@@ -93,9 +98,9 @@ class MpvIpcController:
         self.req_id = 1
         self.lock = threading.Lock()
         self.ipc_path = (
-            rf"\\.\pipe\hrishikes_mpv_{os.getpid()}"
+            rf"\\.\pipe\hrishikesh_mpv_{os.getpid()}"
             if os.name == "nt"
-            else f"/tmp/hrishikes_mpv_{os.getpid()}.sock"
+            else f"/tmp/hrishikesh_mpv_{os.getpid()}.sock"
         )
         self._start_mpv()
 
@@ -229,13 +234,14 @@ class MpvIpcController:
             except Exception:
                 pass
 
-class HrishikesVideoPlayer:
+class HrishikeshVideoPlayer:
     def __init__(self, root, initial_files=None):
         self.root = root
-        self.root.title("Hrishikes Video Player")
+        self.root.title("Hrishikesh Video Player")
         self.root.geometry("1120x680")
         self.root.minsize(820, 520)
         self.root.configure(bg="#121417")
+        self._setup_drag_and_drop()
 
         self._set_app_icon()
 
@@ -417,7 +423,7 @@ class HrishikesVideoPlayer:
         self.btn_mute = tk.Button(b_row, text="🔊", **btn_style, command=self.toggle_mute)
         self.btn_mute.pack(side="right", padx=2)
 
-        self.status_var = tk.StringVar(value="Hrishikes Video Player Ready — Click '+ Folder' or 'Media -> Open File(s)' | Scroll Wheel to Zoom")
+        self.status_var = tk.StringVar(value="Hrishikesh Video Player Ready — Click '+ Folder' or 'Media -> Open File(s)' | Scroll Wheel to Zoom")
         tk.Label(self.controls, textvariable=self.status_var, font=("Segoe UI", 8), bg="#181b20", fg="#9ca3af", anchor="w").pack(fill="x", pady=(5, 0))
     def _init_mpv(self):
         self.video_frame.update_idletasks()
@@ -465,7 +471,90 @@ class HrishikesVideoPlayer:
         self.root.bind("<minus>", lambda e: self.step_speed(-1))
         self.root.bind("<KP_Subtract>", lambda e: self.step_speed(-1))
         self.root.bind("<1>", lambda e: self.set_speed(1.0))
+        def _setup_drag_and_drop(self):
+        if HAS_DND:
+            for widget in (self.root, self.sidebar, self.listbox, self.controls):
+                try:
+                    widget.drop_target_register(DND_FILES)
+                    widget.dnd_bind("<<Drop>>", self._on_drop_files)
+                except Exception:
+                    pass
 
+        if os.name == "nt":
+            try:
+                import ctypes
+                from ctypes import wintypes
+
+                self.root.update_idletasks()
+                hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
+                ctypes.windll.shell32.DragAcceptFiles(hwnd, True)
+
+                GWL_WNDPROC = -4
+                WM_DROPFILES = 0x0233
+                WNDPROCTYPE = ctypes.WINFUNCTYPE(ctypes.c_long, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+                user32 = ctypes.windll.user32
+                shell32 = ctypes.windll.shell32
+                set_ptr = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+                call_prev = user32.CallWindowProcW
+
+                def _wnd_proc(h, msg, wp, lp):
+                    if msg == WM_DROPFILES:
+                        count = shell32.DragQueryFileW(wp, 0xFFFFFFFF, None, 0)
+                        dropped = []
+                        for i in range(count):
+                            length = shell32.DragQueryFileW(wp, i, None, 0) + 1
+                            buf = ctypes.create_unicode_buffer(length)
+                            shell32.DragQueryFileW(wp, i, buf, length)
+                            if buf.value:
+                                dropped.append(buf.value)
+                        shell32.DragFinish(wp)
+                        if dropped:
+                            self.root.after(10, lambda p=dropped: self._ingest_dropped_paths(p))
+                        return 0
+                    return call_prev(self._old_wndproc, h, msg, wp, lp)
+
+                self._wnd_proc_cb = WNDPROCTYPE(_wnd_proc)
+                self._old_wndproc = set_ptr(hwnd, GWL_WNDPROC, self._wnd_proc_cb)
+            except Exception:
+                pass
+
+    def _on_drop_files(self, event):
+        raw = event.data or ""
+        paths = []
+        buf = ""
+        in_brace = False
+        for ch in raw:
+            if ch == "{":
+                in_brace = True
+            elif ch == "}":
+                in_brace = False
+                if buf:
+                    paths.append(buf)
+                    buf = ""
+            elif ch == " " and not in_brace:
+                if buf:
+                    paths.append(buf)
+                    buf = ""
+            else:
+                buf += ch
+        if buf:
+            paths.append(buf)
+        self._ingest_dropped_paths(paths)
+
+    def _ingest_dropped_paths(self, paths):
+        videos = []
+        for p in paths:
+            p = p.strip()
+            if os.path.isdir(p):
+                for dp, _, fns in os.walk(p):
+                    for fn in sorted(fns):
+                        if fn.lower().endswith(VIDEO_EXTS):
+                            videos.append(os.path.join(dp, fn))
+            elif os.path.isfile(p) and p.lower().endswith(VIDEO_EXTS):
+                videos.append(p)
+        if videos:
+            self.add_to_playlist(videos, auto_play=(self.current_index == -1))
     def open_files(self):
         files = pick_files_native()
         if files:
@@ -559,7 +648,7 @@ class HrishikesVideoPlayer:
         self.btn_play.config(text="▶ Play", bg="#16a34a")
 
     def step_speed(self, direction):
-        steps = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0]
+        steps = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0,4.25,4.50,5.0,5.25,5.50,6.0, 8.0]
         cur = min(steps, key=lambda x: abs(x - self.current_speed))
         idx = max(0, min(len(steps) - 1, steps.index(cur) + direction))
         self.set_speed(steps[idx])
@@ -631,9 +720,9 @@ class HrishikesVideoPlayer:
         os.makedirs(snap_dir, exist_ok=True)
         pos = self.player.get_prop("time-pos") or 0
         stem = os.path.splitext(os.path.basename(cur_file))[0]
-        out_png = os.path.join(snap_dir, f"{stem}_{int(pos)}s.png")
-        self.player.command("screenshot-to-file", out_png, "video")
-        self.status_var.set(f"Snapshot saved: {out_png}")
+        out_png = os.path.join(snap_dir, f"{stem}_{int(pos)}s.jpeg")
+        self.player.command("screenshot-to-file", out_jpeg, "video")
+        self.status_var.set(f"Snapshot saved: {out_jpeg}")
 
     def toggle_playlist(self):
         if self.playlist_visible:
@@ -685,7 +774,7 @@ class HrishikesVideoPlayer:
 
 
 if __name__ == "__main__":
-    root = tk.Tk()
+     root = TkinterDnD.Tk() if HAS_DND else tk.Tk()
     files_arg = [f for f in sys.argv[1:] if os.path.isfile(f)]
     HrishikesVideoPlayer(root, initial_files=files_arg)
     root.mainloop()
