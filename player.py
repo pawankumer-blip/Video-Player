@@ -84,7 +84,7 @@ def pick_files_native():
             pass
     files = filedialog.askopenfilenames(
         title="Select Video Files",
-        filetypes=[("Video Files", "*.mp4 *.265 *.h265 *.asf *.mkv *.avi *.mov *.ts"), ("All Files", "*.*")],
+        filetypes=[("Video Files", "*.mp4 *.265 *.h265 *.asf *.mkv *.avi *.mov *.ts *.m4v *.webm"), ("All Files", "*.*")],
     )
     return list(files)
 
@@ -250,6 +250,8 @@ class MpvIpcController:
                 os.remove(self.ipc_path)
             except Exception:
                 pass
+
+
 class HrishikeshVideoPlayer:
     def __init__(self, root, initial_files=None):
         self.root = root
@@ -282,6 +284,7 @@ class HrishikeshVideoPlayer:
         self.is_muted = False
         self.is_recording = False
         self.rec_output_path = ""
+        self.status_var = tk.StringVar(value="Ready — Drop videos or press Ctrl+O")
 
         self._build_menu()
         self._build_ui()
@@ -316,86 +319,6 @@ class HrishikeshVideoPlayer:
             logo_path = self._find_asset("logo.png")
             if logo_path and HAS_PIL:
                 self._icon_img = ImageTk.PhotoImage(Image.open(logo_path))
-                self.root.iconphoto(True, self._icon_img)
-        except Exception:
-            pass
-
-    def _build_menu(self):
-        menubar = tk.Menu(self.root, bg="#1e2228", fg="#f3f4f6", activebackground="#2563eb", activeforeground="#ffffff")
-
-        media_menu = tk.Menu(menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
-        media_menu.add_command(label="Open File(s)...          Ctrl+O", command=self.open_files)
-        media_menu.add_command(label="Open Folder...           Ctrl+F", command=self.open_folder)
-        media_menu.add_separator()
-        media_menu.add_command(label="Quit                     Ctrl+Q", command=self._on_close)
-        menubar.add_cascade(label="Media", menu=media_menu)
-
-        play_menu = tk.Menu(menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
-        play_menu.add_command(label="Play / Pause             Space", command=self.toggle_play)
-        play_menu.add_command(label="Stop                     X", command=self.stop_playback)
-        play_menu.add_command(label="Previous                 P", command=self.prev_track)
-        play_menu.add_command(label="Next                     N", command=self.next_track)
-        play_menu.add_separator()
-        play_menu.add_command(label="Step Forward 1 Frame     E", command=self.frame_step)
-        play_menu.add_command(label="Step Backward 1 Frame    D", command=self.frame_back_step)
-        play_menu.add_separator()
-        play_menu.add_command(label="Speed Faster             +", command=lambda: self.step_speed(1))
-        play_menu.add_command(label="Speed Slower             -", command=lambda: self.step_speed(-1))
-        play_menu.add_command(label="Normal Speed (1.0x)      1", command=lambda: self.set_speed(1.0))
-        menubar.add_cascade(label="Playback", menu=play_menu)
-
-        video_menu = tk.Menu(menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
-        video_menu.add_command(label="Fullscreen               F", command=self.toggle_fullscreen)
-        video_menu.add_command(label="Take Snapshot (.jpeg)    S", command=self.take_snapshot)
-        video_menu.add_command(label="Record Video (.mp4)      C", command=self.toggle_record)
-        video_menu.add_command(label="Reset Zoom & Pan         R", command=self.reset_zoom)
-        video_menu.add_command(label="Toggle Playlist          L", command=self.toggle_playlist)
-        menubar.add_cascade(label="Video", menu=video_menu)
-
-        self.root.config(menu=menubar)
-
-    def _build_ui(self):
-        self.body = tk.Frame(self.root, bg="#000000")
-        self.body.pack(fill="both", expand=True)
-
-        self.video_frame = tk.Frame(self.body, bg="#000000")
-        self.video_frame.pack(side="left", fill="both", expand=True)
-
-        self.sidebar = tk.Frame(self.body, bg="#181b20", width=290)
-        self.sidebar.pack(side="right", fill="y")
-        self.sidebar.pack_propagate(False)
-
-        sb_hdr = tk.Frame(self.sidebar, bg="#20242b", padx=10, pady=8)
-        sb_hdr.pack(fill="x")
-        tk.Label(sb_hdr, text="Playlist", font=("Segoe UI", 10, "bold"), bg="#20242b", fg="#f9fafb").pack(side="left")
-        tk.Button(sb_hdr, text="Clear", font=("Segoe UI", 8), bg="#374151", fg="#f9fafb", relief="flat", padx=8, command=self.clear_playlist).pack(side="right")
-        tk.Button(sb_hdr, text="+ Folder", font=("Segoe UI", 8, "bold"), bg="#2563eb", fg="#ffffff", relief="flat", padx=8, command=self.open_folder).pack(side="right", padx=(0, 6))
-
-        list_wrap = tk.Frame(self.sidebar, bg="#181b20")
-        list_wrap.pack(fill="both", expand=True, padx=6, pady=6)
-
-        self.listbox = tk.Listbox(list_wrap, bg="#121417", fg="#e5e7eb", selectbackground="#2563eb", selectforeground="#ffffff", font=("Segoe UI", 9), borderwidth=0, highlightthickness=0, activestyle="none")
-        sb_scroll = ttk.Scrollbar(list_wrap, orient="vertical", command=self.listbox.yview)
-        self.listbox.configure(yscrollcommand=sb_scroll.set)
-        self.listbox.pack(side="left", fill="both", expand=True)
-        sb_scroll.pack(side="right", fill="y")
-        self.listbox.bind("<Double-Button-1>", self._on_playlist_double_click)
-
-        self.controls = tk.Frame(self.root, bg="#181b20", padx=12, pady=8)
-        self.controls.pack(fill="x", side="bottom")
-
-        t_row = tk.Frame(self.controls, bg="#181b20")
-        t_row.pack(fill="x", pady=(0, 6))
-
-        self.lbl_cur = tk.Label(t_row, text="00:00", font=("Segoe UI", 9, "bold"), bg="#181b20", fg="#e5e7eb", width=7)
-        self.lbl_cur.pack(side="left")
-
-        self.seek_var = tk.DoubleVar(value=0.0)
-        self.seek_slider = tk.Scale(t_row, from_=0.0, to=100.0, orient="horizontal", variable=self.seek_var, showvalue=False, bg="#181b20", fg="#3b82f6", troughcolor="#374151", activebackground="#60a5fa", highlightthickness=0, bd=0, sliderrelief="flat")
-        self.seek_slider.pack(side="left", fill="x", expand=True, padx=8)
-        self.seek_slider.bind("<ButtonPress-1>", self._on_seek_press)
-        self.seek_slider.bind("<ButtonRelease-1>", self._on_seek_release)
-
         self.lbl_tot = tk.Label(t_row, text="00:00", font=("Segoe UI", 9, "bold"), bg="#181b20", fg="#9ca3af", width=7)
         self.lbl_tot.pack(side="right")
 
@@ -432,7 +355,14 @@ class HrishikeshVideoPlayer:
         self.vol_var = tk.IntVar(value=100)
         self.vol_slider = tk.Scale(b_row, from_=0, to=100, orient="horizontal", variable=self.vol_var, showvalue=False, length=75, bg="#181b20", troughcolor="#374151", highlightthickness=0, bd=0, command=self._on_volume_change)
         self.vol_slider.pack(side="right", padx=(2, 6))
-def _init_mpv(self):      
+
+        self.btn_mute = tk.Button(b_row, text="🔊", **btn_style, command=self.toggle_mute)
+        self.btn_mute.pack(side="right", padx=2)
+
+        status_bar = tk.Label(self.root, textvariable=self.status_var, anchor="w", bg="#121417", fg="#9ca3af", font=("Segoe UI", 8), padx=10, pady=3)
+        status_bar.pack(fill="x", side="bottom")
+
+    def _init_mpv(self):
         self.video_frame.update_idletasks()
         wid = self.video_frame.winfo_id()
         self.player = MpvIpcController(wid)
@@ -445,8 +375,7 @@ def _init_mpv(self):
         self.video_frame.bind("<B1-Motion>", self._on_pan_move)
         self.video_frame.bind("<Button-3>", lambda e: self.reset_zoom())
 
-
-def _bind_shortcuts(self):
+    def _bind_shortcuts(self):
         self.root.bind("<space>", lambda e: self.toggle_play())
         self.root.bind("<x>", lambda e: self.stop_playback())
         self.root.bind("<X>", lambda e: self.stop_playback())
@@ -485,7 +414,7 @@ def _bind_shortcuts(self):
         self.root.bind("<Control-f>", lambda e: self.open_folder())
         self.root.bind("<Control-q>", lambda e: self._on_close())
 
-def _setup_drag_and_drop(self):
+    def _setup_drag_and_drop(self):
         if HAS_DND:
             for widget in (self.root, self.body, self.video_frame, self.sidebar, self.listbox, self.controls):
                 try:
@@ -494,7 +423,7 @@ def _setup_drag_and_drop(self):
                 except Exception:
                     pass
 
-def _on_drop_files(self, event):
+    def _on_drop_files(self, event):
         raw = event.data or ""
         paths = []
         buf = ""
@@ -517,7 +446,7 @@ def _on_drop_files(self, event):
             paths.append(buf)
         self._ingest_dropped_paths(paths)
 
-def _ingest_dropped_paths(self, paths):
+    def _ingest_dropped_paths(self, paths):
         videos = []
         for p in paths:
             p = p.strip()
@@ -531,16 +460,12 @@ def _ingest_dropped_paths(self, paths):
         if videos:
             self.add_to_playlist(videos, auto_play=(self.current_index == -1))
 
-def open_files(self):
-        files = pick_files_native()
-        video_files = [f for f in files if os.path.isfile(f) and f.lower().endswith(VIDEO_EXTS)]
-        if not video_files:
-            if files:
-                messagebox.showinfo("Video Files Only", "Documents and non-video files are ignored.")
-            return
-        self.add_to_playlist(video_files, auto_play=(self.current_index == -1))
+    def open_files(self):
+        paths = pick_files_native()
+        if paths:
+            self.add_to_playlist(paths, auto_play=(self.current_index == -1))
 
-def open_folder(self):
+    def open_folder(self):
         folder = pick_folder_native()
         if not folder:
             return
@@ -554,7 +479,7 @@ def open_folder(self):
             return
         self.add_to_playlist(found, auto_play=(self.current_index == -1))
 
-def add_to_playlist(self, paths, auto_play=False):
+    def add_to_playlist(self, paths, auto_play=False):
         start_idx = len(self.playlist)
         for p in paths:
             if os.path.isfile(p) and p.lower().endswith(VIDEO_EXTS) and p not in self.playlist:
@@ -563,13 +488,13 @@ def add_to_playlist(self, paths, auto_play=False):
         if auto_play and len(self.playlist) > start_idx:
             self.play_index(start_idx)
 
-def clear_playlist(self):
+    def clear_playlist(self):
         self.stop_playback()
         self.playlist.clear()
         self.listbox.delete(0, "end")
         self.current_index = -1
 
-def play_index(self, idx):
+    def play_index(self, idx):
         if idx < 0 or idx >= len(self.playlist):
             return
         if self.is_recording:
@@ -588,12 +513,11 @@ def play_index(self, idx):
         self.root.title(f"{os.path.basename(filepath)} — Hrishikesh Video player")
         self.status_var.set(f"Playing [{idx + 1}/{len(self.playlist)}]: {filepath}")
 
-def _on_playlist_double_click(self, event):
+    def _on_playlist_double_click(self, event):
         sel = self.listbox.curselection()
         if sel:
             self.play_index(sel[0])
-
-def toggle_play(self):
+    def toggle_play(self):
         if self.current_index == -1 and self.playlist:
             self.play_index(0)
             return
@@ -601,7 +525,7 @@ def toggle_play(self):
         self.player.set_prop("pause", self.is_paused)
         self.btn_play.config(text="▶ Play" if self.is_paused else "⏸ Pause", bg="#16a34a" if self.is_paused else "#d97706")
 
-def stop_playback(self):
+    def stop_playback(self):
         if self.is_recording:
             self._stop_recording()
         self.player.command("stop")
@@ -611,64 +535,148 @@ def stop_playback(self):
         self.lbl_cur.config(text="00:00")
         self.status_var.set("Playback Stopped (Press Space to Play)")
 
-def prev_track(self):
+    def prev_track(self):
         if self.current_index > 0:
             self.play_index(self.current_index - 1)
 
-def next_track(self):
+    def next_track(self):
         if self.current_index + 1 < len(self.playlist):
             self.play_index(self.current_index + 1)
 
-def seek_relative(self, delta):
+    def seek_relative(self, delta):
         self.player.command("seek", delta, "relative+exact")
 
-def frame_step(self):
+    def frame_step(self):
         self.player.command("frame-step")
         self.is_paused = True
         self.btn_play.config(text="▶ Play", bg="#16a34a")
 
-def frame_back_step(self):
+    def frame_back_step(self):
         self.player.command("frame-back-step")
         self.is_paused = True
         self.btn_play.config(text="▶ Play", bg="#16a34a")
 
-def step_speed(self, direction):
+    def step_speed(self, direction):
         cur = min(SPEED_STEPS, key=lambda x: abs(x - self.current_speed))
         idx = max(0, min(len(SPEED_STEPS) - 1, SPEED_STEPS.index(cur) + direction))
         self.set_speed(SPEED_STEPS[idx])
 
-def set_speed(self, spd):
+    def set_speed(self, spd):
         self.current_speed = spd
         self.player.set_prop("speed", spd)
         self.btn_speed_lbl.config(text=f"{spd:g}x", bg="#2563eb" if spd == 1.0 else "#d97706")
         self._update_status_tag()
 
-def _on_seek_press(self, event):
+    def _update_status_tag(self):
+        if self.current_index >= 0 and self.current_index < len(self.playlist):
+            fp = self.playlist[self.current_index]
+            self.status_var.set(f"Playing [{self.current_index + 1}/{len(self.playlist)}] ({self.current_speed:g}x): {fp}")
+
+    def _on_seek_press(self, event):
         self.is_seeking = True
 
-def _on_seek_release(self, event):
+    def _on_seek_release(self, event):
         self.is_seeking = False
         dur = self.player.get_prop("duration")
         if dur and dur > 0:
             target_sec = (self.seek_var.get() / 100.0) * dur
             self.player.command("seek", target_sec, "absolute+exact")
 
-def _on_volume_change(self, val):
+    def _on_volume_change(self, val):
         self.player.set_prop("volume", int(float(val)))
 
-def toggle_mute(self):
+    def toggle_mute(self):
         self.is_muted = not self.is_muted
         self.player.set_prop("mute", self.is_muted)
         self.btn_mute.config(text="🔇" if self.is_muted else "🔊")
 
-def _on_mouse_wheel(self, event):
+    def _on_mouse_wheel(self, event):
         self._adjust_zoom(0.15 if event.delta > 0 else -0.15)
 
-def _adjust_zoom(self, delta):
+    def _adjust_zoom(self, delta):
         self.zoom_level = max(0.0, min(2.5, self.zoom_level + delta))
         self.player.set_prop("video-zoom", self.zoom_level)
 
-def _poll_status(self):
+    def _on_pan_start(self, event):
+        self._drag_start = (event.x, event.y)
+
+    def _on_pan_move(self, event):
+        if self._drag_start and self.zoom_level > 0:
+            dx = (event.x - self._drag_start[0]) / max(1, self.video_frame.winfo_width())
+            dy = (event.y - self._drag_start[1]) / max(1, self.video_frame.winfo_height())
+            self._drag_start = (event.x, event.y)
+            self.pan_x = max(-1.0, min(1.0, self.pan_x + dx))
+            self.pan_y = max(-1.0, min(1.0, self.pan_y + dy))
+            self.player.set_prop("video-pan-x", self.pan_x)
+            self.player.set_prop("video-pan-y", self.pan_y)
+
+    def reset_zoom(self):
+        self.zoom_level = 0.0
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        self.player.set_prop("video-zoom", 0.0)
+        self.player.set_prop("video-pan-x", 0.0)
+        self.player.set_prop("video-pan-y", 0.0)
+
+    def toggle_fullscreen(self):
+        self.is_fullscreen = not self.is_fullscreen
+        self.root.attributes("-fullscreen", self.is_fullscreen)
+
+    def exit_fullscreen(self):
+        if self.is_fullscreen:
+            self.is_fullscreen = False
+            self.root.attributes("-fullscreen", False)
+
+    def toggle_playlist(self):
+        if self.playlist_visible:
+            self.sidebar.pack_forget()
+            self.playlist_visible = False
+        else:
+            self.sidebar.pack(side="right", fill="y")
+            self.playlist_visible = True
+
+    def take_snapshot(self):
+        if self.current_index < 0:
+            return
+        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_path = os.path.join(get_pictures_dir(), f"snapshot_{ts}.jpg")
+        self.player.command("screenshot-to-file", out_path, "video")
+        self.status_var.set(f"Snapshot saved: {out_path}")
+
+    def toggle_record(self):
+        if self.current_index < 0:
+            return
+        if self.is_recording:
+            self._stop_recording()
+        else:
+            ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            self.rec_output_path = os.path.join(get_videos_dir(), f"recording_{ts}.mp4")
+            self.player.set_prop("stream-record", self.rec_output_path)
+            self.is_recording = True
+            self.btn_rec.config(text="⏹ Stop Rec", bg="#dc2626", fg="#ffffff")
+            self.status_var.set(f"Recording to: {self.rec_output_path}")
+
+    def _stop_recording(self):
+        self.player.set_prop("stream-record", "")
+        self.is_recording = False
+        self.btn_rec.config(text="⏺ Rec", bg="#374151", fg="#f87171")
+        if self.rec_output_path:
+            self.status_var.set(f"Recording saved: {self.rec_output_path}")
+
+    def toggle_loop(self):
+        modes = ["off", "one", "all"]
+        self.loop_mode = modes[(modes.index(self.loop_mode) + 1) % len(modes)]
+        if self.loop_mode == "off":
+            self.player.set_prop("loop-file", "no")
+            self.btn_loop.config(text="🔁 Off", bg="#272b33", fg="#f3f4f6")
+        elif self.loop_mode == "one":
+            self.player.set_prop("loop-file", "inf")
+            self.btn_loop.config(text="🔂 One", bg="#2563eb", fg="#ffffff")
+        else:
+            self.player.set_prop("loop-file", "no")
+            self.btn_loop.config(text="🔁 All", bg="#16a34a", fg="#ffffff")
+
+    def _poll_status(self):
         try:
             pos = self.player.get_prop("time-pos")
             dur = self.player.get_prop("duration")
@@ -678,13 +686,16 @@ def _poll_status(self):
                 self.lbl_tot.config(text=format_time(dur))
                 if not self.is_seeking:
                     self.seek_var.set((pos / dur) * 100.0)
-            if eof and not self.is_paused and self.current_index + 1 < len(self.playlist):
-                self.next_track()
+            if eof and not self.is_paused and getattr(self, "loop_mode", "off") != "one":
+                if self.current_index + 1 < len(self.playlist):
+                    self.next_track()
+                elif getattr(self, "loop_mode", "off") == "all" and self.playlist:
+                    self.play_index(0)
         except Exception:
             pass
         self.root.after(250, self._poll_status)
 
-def _on_close(self):
+    def _on_close(self):
         if self.is_recording:
             self._stop_recording()
         self.player.terminate()
