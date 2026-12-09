@@ -134,6 +134,10 @@ class MpvIpcController:
             "--keep-open=yes",
             "--osc=no",
             "--input-default-bindings=no",
+            "--cache=yes",
+            "--demuxer-max-bytes=500M",
+            "--demuxer-max-back-bytes=500M",
+            "--vo=gpu,direct3d,x11,sdl",
             "--input-vo-keyboard=no",
             "--hr-seek=yes",
             "--hr-seek-framedrop=no",
@@ -726,22 +730,26 @@ class HrishikeshVideoPlayer:
         if self.is_recording:
             self._stop_recording()
         else:
+            pos = self.player.get_prop("time-pos")
+            if pos is None:
+                return
+            self.rec_start_pos = float(pos)
             ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-            out_file = os.path.join(get_videos_dir(), f"recording_{ts}.mkv").replace("\\", "/")
-            self.rec_output_path = out_file
-            self.player.set_prop("record-file", out_file)
-            self.player.set_prop("stream-record", out_file)
+            self.rec_output_path = os.path.join(get_videos_dir(), f"recording_{ts}.mkv").replace("\\", "/")
             self.is_recording = True
             self.btn_rec.config(text="⏹ Stop Rec", bg="#dc2626", fg="#ffffff")
-            self.status_var.set(f"Recording to: {self.rec_output_path}")
+            self.status_var.set(f"Recording started at {format_time(self.rec_start_pos)}...")
 
     def _stop_recording(self):
-       self.player.set_prop("record-file", "")
-        self.player.set_prop("stream-record", "")
+       end_pos = self.player.get_prop("time-pos")
         self.is_recording = False
         self.btn_rec.config(text="⏺ Rec", bg="#374151", fg="#f87171")
-        if self.rec_output_path:
-            self.status_var.set(f"Recording saved: {self.rec_output_path}")
+        if self.rec_output_path and end_pos is not None and float(end_pos) > getattr(self, "rec_start_pos", 0.0):
+            res = self.player.command("dump-cache", self.rec_start_pos, float(end_pos), self.rec_output_path)
+            if res.get("error") == "success":
+                self.status_var.set(f"Recording saved: {self.rec_output_path}")
+            else:
+                self.status_var.set(f"Record failed: {res.get('error', 'unknown error')}")
 
     def toggle_loop(self):
         modes = ["off", "one", "all"]
