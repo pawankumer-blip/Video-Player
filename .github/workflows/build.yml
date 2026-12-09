@@ -1,4 +1,4 @@
-name: Build Hrishikes Video Player EXE
+name: Build Hrishikesh Video Player EXE
 on: [push]
 
 jobs:
@@ -13,7 +13,7 @@ jobs:
         shell: pwsh
         run: |
           pip install pyinstaller Pillow
-          pyinstaller --onefile --windowed --icon "app.ico" --collect-all tkinterdnd2 --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" $pyFile
+          pyinstaller --onefile --windowed --icon "app.ico" --collect-all tkinterdnd2 --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "Hrishikesh Video Player" $pyFile
           choco install mpvio -y --no-progress
           New-Item -ItemType Directory -Force -Path "bundled_mpv" | Out-Null
 
@@ -35,10 +35,11 @@ jobs:
         shell: pwsh
         run: |
           $pyFile = (Get-ChildItem -Filter "*.py" | Select-Object -First 1).Name
-          pyinstaller --onefile --windowed --icon "app.ico" --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "HrishikesVideoPlayer" $pyFile
+          pyinstaller --onefile --windowed --icon "app.ico" --add-binary "bundled_mpv/*;." --add-data "logo.png;." --add-data "app.ico;." --name "Hrishikesh Video Player" $pyFile
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
-          name: Hrishikesh VideoPlayer-Windows
-          path: dist/Hrishikesh VideoPlayer.exe
+          name: HrishikeshVideoPlayer-Windows
+          path: dist/*.exe
           if-no-files-found: error
+
