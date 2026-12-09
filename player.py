@@ -635,7 +635,7 @@ class HrishikeshVideoPlayer:
         sel = self.listbox.curselection()
         if sel:
             self.play_index(sel[0])
-       def _on_seek_press(self, event):
+    def _on_seek_press(self, event):
         self.is_seeking = True
 
     def _on_seek_release(self, event):
