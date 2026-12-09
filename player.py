@@ -432,6 +432,9 @@ class HrishikeshVideoPlayer:
         self.vol_var = tk.IntVar(value=100)
         self.vol_slider = tk.Scale(b_row, from_=0, to=100, orient="horizontal", variable=self.vol_var, showvalue=False, length=75, bg="#181b20", troughcolor="#374151", highlightthickness=0, bd=0, command=self._on_volume_change)
         self.vol_slider.pack(side="right", padx=(2, 6))
+        self.status_var = tk.StringVar(value="Hrishikesh Video player Ready — Drop videos/folders | Shortcuts: Space=Play, X=Stop, +/-=Speed, S=Snap(.jpeg), C=Record(.mp4)")
+        tk.Label(self.controls, textvariable=self.status_var, font=("Segoe UI", 8), bg="#181b20", fg="#9ca3af", anchor="w").pack(fill="x", pady=(5, 0))
+
     def _init_mpv(self):
         self.video_frame.update_idletasks()
         wid = self.video_frame.winfo_id()
@@ -658,9 +661,19 @@ class HrishikeshVideoPlayer:
     def next_track(self):
         if self.current_index + 1 < len(self.playlist):
             self.play_index(self.current_index + 1)
-
     def seek_relative(self, delta):
         self.player.command("seek", delta, "relative+exact")
+
+    def frame_step(self):
+        self.player.command("frame-step")
+        self.is_paused = True
+        self.btn_play.config(text="▶ Play", bg="#16a34a")
+
+    def frame_back_step(self):
+        self.player.command("frame-back-step")
+        self.is_paused = True
+        self.btn_play.config(text="▶ Play", bg="#16a34a")
+
     def _poll_status(self):
         try:
             pos = self.player.get_prop("time-pos")
