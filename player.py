@@ -51,7 +51,7 @@ def get_pictures_dir():
 
 
 def get_videos_dir():
-    base = os.path.join(os.path.expanduser("~"), "Videos", "Hrishikesh Recordings")
+    base = os.path.join(os.path.expanduser("~"), "Videos", "Hrishikesh_Recordings")
     os.makedirs(base, exist_ok=True)
     return base
 
@@ -727,13 +727,16 @@ class HrishikeshVideoPlayer:
             self._stop_recording()
         else:
             ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-            self.rec_output_path = os.path.join(get_videos_dir(), f"recording_{ts}.mp4")
-            self.player.set_prop("stream-record", self.rec_output_path)
+            out_file = os.path.join(get_videos_dir(), f"recording_{ts}.mkv").replace("\\", "/")
+            self.rec_output_path = out_file
+            self.player.set_prop("record-file", out_file)
+            self.player.set_prop("stream-record", out_file)
             self.is_recording = True
             self.btn_rec.config(text="⏹ Stop Rec", bg="#dc2626", fg="#ffffff")
             self.status_var.set(f"Recording to: {self.rec_output_path}")
 
     def _stop_recording(self):
+       self.player.set_prop("record-file", "")
         self.player.set_prop("stream-record", "")
         self.is_recording = False
         self.btn_rec.config(text="⏺ Rec", bg="#374151", fg="#f87171")
