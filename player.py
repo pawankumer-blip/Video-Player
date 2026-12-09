@@ -485,7 +485,7 @@ def _bind_shortcuts(self):
         self.root.bind("<Control-f>", lambda e: self.open_folder())
         self.root.bind("<Control-q>", lambda e: self._on_close())
 
-    def _setup_drag_and_drop(self):
+def _setup_drag_and_drop(self):
         if HAS_DND:
             for widget in (self.root, self.body, self.video_frame, self.sidebar, self.listbox, self.controls):
                 try:
@@ -494,7 +494,7 @@ def _bind_shortcuts(self):
                 except Exception:
                     pass
 
-    def _on_drop_files(self, event):
+def _on_drop_files(self, event):
         raw = event.data or ""
         paths = []
         buf = ""
@@ -517,7 +517,7 @@ def _bind_shortcuts(self):
             paths.append(buf)
         self._ingest_dropped_paths(paths)
 
-    def _ingest_dropped_paths(self, paths):
+def _ingest_dropped_paths(self, paths):
         videos = []
         for p in paths:
             p = p.strip()
@@ -531,7 +531,7 @@ def _bind_shortcuts(self):
         if videos:
             self.add_to_playlist(videos, auto_play=(self.current_index == -1))
 
-    def open_files(self):
+def open_files(self):
         files = pick_files_native()
         video_files = [f for f in files if os.path.isfile(f) and f.lower().endswith(VIDEO_EXTS)]
         if not video_files:
@@ -540,7 +540,7 @@ def _bind_shortcuts(self):
             return
         self.add_to_playlist(video_files, auto_play=(self.current_index == -1))
 
-    def open_folder(self):
+def open_folder(self):
         folder = pick_folder_native()
         if not folder:
             return
@@ -554,7 +554,7 @@ def _bind_shortcuts(self):
             return
         self.add_to_playlist(found, auto_play=(self.current_index == -1))
 
-    def add_to_playlist(self, paths, auto_play=False):
+def add_to_playlist(self, paths, auto_play=False):
         start_idx = len(self.playlist)
         for p in paths:
             if os.path.isfile(p) and p.lower().endswith(VIDEO_EXTS) and p not in self.playlist:
@@ -563,13 +563,13 @@ def _bind_shortcuts(self):
         if auto_play and len(self.playlist) > start_idx:
             self.play_index(start_idx)
 
-    def clear_playlist(self):
+def clear_playlist(self):
         self.stop_playback()
         self.playlist.clear()
         self.listbox.delete(0, "end")
         self.current_index = -1
 
-    def play_index(self, idx):
+def play_index(self, idx):
         if idx < 0 or idx >= len(self.playlist):
             return
         if self.is_recording:
@@ -588,12 +588,12 @@ def _bind_shortcuts(self):
         self.root.title(f"{os.path.basename(filepath)} — Hrishikesh Video player")
         self.status_var.set(f"Playing [{idx + 1}/{len(self.playlist)}]: {filepath}")
 
-    def _on_playlist_double_click(self, event):
+def _on_playlist_double_click(self, event):
         sel = self.listbox.curselection()
         if sel:
             self.play_index(sel[0])
 
-    def toggle_play(self):
+def toggle_play(self):
         if self.current_index == -1 and self.playlist:
             self.play_index(0)
             return
@@ -601,7 +601,7 @@ def _bind_shortcuts(self):
         self.player.set_prop("pause", self.is_paused)
         self.btn_play.config(text="▶ Play" if self.is_paused else "⏸ Pause", bg="#16a34a" if self.is_paused else "#d97706")
 
-    def stop_playback(self):
+def stop_playback(self):
         if self.is_recording:
             self._stop_recording()
         self.player.command("stop")
@@ -611,64 +611,64 @@ def _bind_shortcuts(self):
         self.lbl_cur.config(text="00:00")
         self.status_var.set("Playback Stopped (Press Space to Play)")
 
-    def prev_track(self):
+def prev_track(self):
         if self.current_index > 0:
             self.play_index(self.current_index - 1)
 
-    def next_track(self):
+def next_track(self):
         if self.current_index + 1 < len(self.playlist):
             self.play_index(self.current_index + 1)
 
-    def seek_relative(self, delta):
+def seek_relative(self, delta):
         self.player.command("seek", delta, "relative+exact")
 
-    def frame_step(self):
+def frame_step(self):
         self.player.command("frame-step")
         self.is_paused = True
         self.btn_play.config(text="▶ Play", bg="#16a34a")
 
-    def frame_back_step(self):
+def frame_back_step(self):
         self.player.command("frame-back-step")
         self.is_paused = True
         self.btn_play.config(text="▶ Play", bg="#16a34a")
 
-    def step_speed(self, direction):
+def step_speed(self, direction):
         cur = min(SPEED_STEPS, key=lambda x: abs(x - self.current_speed))
         idx = max(0, min(len(SPEED_STEPS) - 1, SPEED_STEPS.index(cur) + direction))
         self.set_speed(SPEED_STEPS[idx])
 
-    def set_speed(self, spd):
+def set_speed(self, spd):
         self.current_speed = spd
         self.player.set_prop("speed", spd)
         self.btn_speed_lbl.config(text=f"{spd:g}x", bg="#2563eb" if spd == 1.0 else "#d97706")
         self._update_status_tag()
 
-    def _on_seek_press(self, event):
+def _on_seek_press(self, event):
         self.is_seeking = True
 
-    def _on_seek_release(self, event):
+def _on_seek_release(self, event):
         self.is_seeking = False
         dur = self.player.get_prop("duration")
         if dur and dur > 0:
             target_sec = (self.seek_var.get() / 100.0) * dur
             self.player.command("seek", target_sec, "absolute+exact")
 
-    def _on_volume_change(self, val):
+def _on_volume_change(self, val):
         self.player.set_prop("volume", int(float(val)))
 
-    def toggle_mute(self):
+def toggle_mute(self):
         self.is_muted = not self.is_muted
         self.player.set_prop("mute", self.is_muted)
         self.btn_mute.config(text="🔇" if self.is_muted else "🔊")
 
-    def _on_mouse_wheel(self, event):
+def _on_mouse_wheel(self, event):
         self._adjust_zoom(0.15 if event.delta > 0 else -0.15)
 
-    def _adjust_zoom(self, delta):
+def _adjust_zoom(self, delta):
         self.zoom_level = max(0.0, min(2.5, self.zoom_level + delta))
         self.player.set_prop("video-zoom", self.zoom_level)
 
-    def _poll_status(self):
+def _poll_status(self):
         try:
             pos = self.player.get_prop("time-pos")
             dur = self.player.get_prop("duration")
@@ -684,7 +684,7 @@ def _bind_shortcuts(self):
             pass
         self.root.after(250, self._poll_status)
 
-    def _on_close(self):
+def _on_close(self):
         if self.is_recording:
             self._stop_recording()
         self.player.terminate()
