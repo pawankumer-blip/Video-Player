@@ -311,7 +311,6 @@ class HrishikeshVideoPlayer:
         return None
 
     def _set_app_icon(self):
-        try:
             ico_path = self._find_asset("app.ico")
             if ico_path and os.name == "nt":
                 self.root.iconbitmap(ico_path)
