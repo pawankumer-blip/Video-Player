@@ -39,6 +39,6 @@ jobs:
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
-          name: HrishikesVideoPlayer-Windows
-          name: Hrishikesh VideoPlayer-Windows and path: dist/Hrishikesh VideoPlayer.exe
+          name: Hrishikesh VideoPlayer-Windows
+          path: dist/Hrishikesh VideoPlayer.exe
           if-no-files-found: error
