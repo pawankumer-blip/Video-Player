@@ -430,9 +430,9 @@ class HrishikeshVideoPlayer:
         self.video_frame = tk.Frame(self.body, bg="#000000")
         self.video_frame.pack(side="left", fill="both", expand=True)
 
-       # self.sidebar = tk.Frame(self.body, bg="#181b20", width=290)
+        self.sidebar = tk.Frame(self.body, bg="#181b20", width=290)
        # self.sidebar.pack(side="right", fill="y")
-       # self.sidebar.pack_propagate(False)
+        self.sidebar.pack_propagate(False)
 
         sb_hdr = tk.Frame(self.sidebar, bg="#20242b", padx=10, pady=8)
         sb_hdr.pack(fill="x")
