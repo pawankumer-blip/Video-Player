@@ -354,7 +354,7 @@ class HrishikeshVideoPlayer:
         self._bind_shortcuts()
         self._setup_drag_and_drop()
 
-          if initial_files:
+        if initial_files:
             if len(initial_files) == 1:
                 self._load_single_file_with_folder(initial_files[0])
             else:
