@@ -416,6 +416,7 @@ class HrishikeshVideoPlayer:
         video_menu.add_command(label="Reset Zoom & Pan         R", command=self.reset_zoom)
         video_menu.add_command(label="Toggle Playlist          L", command=self.toggle_playlist)
         video_menu.add_command(label="Toggle Loop              O", command=self.toggle_loop)
+        video_menu.add_command(label="Toggle Milliseconds      T", command=self.toggle_milliseconds)
         menubar.add_cascade(label="Video", menu=video_menu)
 
         self.root.config(menu=menubar)
@@ -571,6 +572,8 @@ class HrishikeshVideoPlayer:
         self.root.bind("<L>", lambda e: self.toggle_playlist())
         self.root.bind("<o>", lambda e: self.toggle_loop())
         self.root.bind("<O>", lambda e: self.toggle_loop())
+        self.root.bind("<t>", lambda e: self.toggle_milliseconds())  
+        self.root.bind("<T>", lambda e: self.toggle_milliseconds())     
         self.root.bind("<n>", lambda e: self.next_track())
         self.root.bind("<N>", lambda e: self.next_track())
         self.root.bind("<p>", lambda e: self.prev_track())
@@ -931,6 +934,17 @@ class HrishikeshVideoPlayer:
         else:
             self.player.set_prop("loop-file", "no")
             self.btn_loop.config(text="🔁 All", bg="#16a34a", fg="#ffffff")
+    def toggle_milliseconds(self):                                   
+        self.show_ms = not self.show_ms
+        pos = self.player.get_prop("time-pos")
+        dur = self.player.get_prop("duration")
+        cur_str = format_time(pos, show_ms=self.show_ms)
+        tot_str = format_time(dur, show_ms=self.show_ms)
+        self.lbl_cur.config(text=cur_str)
+        self.lbl_tot.config(text=tot_str)
+        self.mpc_time_var.set(f"{cur_str} / {tot_str}")
+        self.status_var.set(f"Milliseconds: {'ON (00:00.000)' if self.show_ms else 'OFF (00:00)'}")
+
 
     def _poll_status(self):
         try:
@@ -938,8 +952,8 @@ class HrishikeshVideoPlayer:
             dur = self.player.get_prop("duration")
             eof = self.player.get_prop("eof-reached")
             if pos is not None and dur is not None and dur > 0:
-                cur_str = format_time(pos, show_ms=True)
-                tot_str = format_time(dur, show_ms=True)
+               cur_str = format_time(pos, show_ms=self.show_ms)
+               tot_str = format_time(dur, show_ms=self.show_ms)
                 self.lbl_cur.config(text=cur_str)
                 self.lbl_tot.config(text=tot_str)
                 self.mpc_time_var.set(f"{cur_str} / {tot_str}")
