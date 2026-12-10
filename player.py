@@ -540,6 +540,22 @@ class HrishikeshVideoPlayer:
         wid = self.video_frame.winfo_id()
         self.player = MpvIpcController(wid)
         self.player.command("keybind", "MBTN_LEFT_DBL", "cycle fullscreen")
+        self.player.command("keybind", "MBTN_RIGHT", "set video-zoom 0; set video-pan-x 0; set video-pan-y 0")
+
+        # Track whether mouse cursor is inside the video area
+        self._mouse_over_video = False
+        self.video_frame.bind("<Enter>", lambda e: setattr(self, "_mouse_over_video", True))
+        self.video_frame.bind("<Leave>", lambda e: setattr(self, "_mouse_over_video", False))
+
+        # Global wheel bindings that trigger whenever cursor is over the video area (fixes Linux X11)
+        self.root.bind_all("<Button-4>", lambda e: self._adjust_zoom(0.15) if self._mouse_over_video else None)
+        self.root.bind_all("<Button-5>", lambda e: self._adjust_zoom(-0.15) if self._mouse_over_video else None)
+        self.root.bind_all("<MouseWheel>", lambda e: self._on_mouse_wheel(e) if self._mouse_over_video else None)
+
+        self.video_frame.bind("<Double-Button-1>", lambda e: self.toggle_fullscreen())
+        self.video_frame.bind("<ButtonPress-1>", self._on_pan_start)
+        self.video_frame.bind("<B1-Motion>", self._on_pan_move)
+        self.video_frame.bind("<Button-3>", lambda e: self.reset_zoom())
 
         self.video_frame.bind("<Double-Button-1>", lambda e: self.toggle_fullscreen())
         self.video_frame.bind("<MouseWheel>", self._on_mouse_wheel)
@@ -856,6 +872,9 @@ class HrishikeshVideoPlayer:
         self._adjust_zoom(0.15 if event.delta > 0 else -0.15)
 
     def _adjust_zoom(self, delta):
+        cur = self.player.get_prop("video-zoom")
+        if cur is not None:
+           self.zoom_level = float(cur)
         self.zoom_level = max(0.0, min(2.5, self.zoom_level + delta))
         self.player.set_prop("video-zoom", self.zoom_level)
 
