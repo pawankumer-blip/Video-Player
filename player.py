@@ -329,6 +329,7 @@ class HrishikeshVideoPlayer:
             return
 
         self.playlist = []
+        self.current_folder = None
         self.current_index = -1
         self.is_fullscreen = False
         self.is_seeking = False
@@ -353,8 +354,12 @@ class HrishikeshVideoPlayer:
         self._bind_shortcuts()
         self._setup_drag_and_drop()
 
-        if initial_files:
-            self.add_to_playlist(initial_files, auto_play=True)
+          if initial_files:
+            if len(initial_files) == 1:
+                self._load_single_file_with_folder(initial_files[0])
+            else:
+                self.current_folder = None
+                self.add_to_playlist(initial_files, auto_play=True)
 
         self._poll_status()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -663,15 +668,22 @@ class HrishikeshVideoPlayer:
                 elif p.lower().endswith(SUB_EXTS):
                     subs.append(p)
         if videos:
-            self.add_to_playlist(videos, auto_play=(self.current_index == -1))
-        for sub_path in subs:
-            self._apply_subtitle_file(sub_path)
+            if len(videos) == 1 and not any(os.path.isdir(p.strip()) for p in paths):
+                self._load_single_file_with_folder(videos[0])
+            else:
+                self.current_folder = None
+                self.add_to_playlist(videos, auto_play=(self.current_index == -1))
 
     def open_files(self):
         paths = pick_files_native()
-        if paths:
-            self.add_to_playlist(paths, auto_play=(self.current_index == -1))
-
+      if not paths:
+          return
+      if len(paths) == 1:
+          self._load_single_file_with_folder(paths[0])
+      else:
+          self.current_folder = None
+          self.add_to_playlist(paths, auto_play=(self.current_index == -1))
+            
     def open_folder(self):
         folder = pick_folder_native()
         if not folder:
@@ -749,6 +761,35 @@ class HrishikeshVideoPlayer:
             self.btn_sub.config(text=f"💬 #{sid}", bg="#2563eb", fg="#ffffff")
         else:
             self.btn_sub.config(text="💬 Off", bg="#272b33", fg="#f3f4f6")
+                def _load_single_file_with_folder(self, filepath):
+        filepath = os.path.abspath(filepath)
+        folder = os.path.dirname(filepath)
+
+        # If this video is already in the active playlist from the same folder, just jump to it
+        if self.current_folder == folder and filepath in self.playlist:
+            self.play_index(self.playlist.index(filepath))
+            return
+
+        # Scan ONLY the same immediate folder (no subfolders) for video files
+        siblings = []
+        try:
+            for fn in sorted(os.listdir(folder)):
+                full_p = os.path.join(folder, fn)
+                if os.path.isfile(full_p) and fn.lower().endswith(VIDEO_EXTS):
+                    siblings.append(full_p)
+        except Exception:
+            siblings = [filepath]
+
+        if filepath not in siblings:
+            siblings.insert(0, filepath)
+
+        # Replace playlist with this folder's videos and play the chosen file
+        self.playlist.clear()
+        self.listbox.delete(0, "end")
+        self.current_folder = folder
+        self.add_to_playlist(siblings, auto_play=False)
+        self.play_index(self.playlist.index(filepath))
+
 
     def add_to_playlist(self, paths, auto_play=False):
         start_idx = len(self.playlist)
@@ -762,6 +803,7 @@ class HrishikeshVideoPlayer:
     def clear_playlist(self):
         self.stop_playback()
         self.playlist.clear()
+        self.current_folder = None
         self.listbox.delete(0, "end")
         self.current_index = -1
 
