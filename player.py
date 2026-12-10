@@ -195,6 +195,9 @@ class MpvIpcController:
             "--sub-font-size=42",
             "--screenshot-format=jpg",
             "--screenshot-jpeg-quality=95",
+            "--osd-align-x=right",
+            "--osd-align-y=top",
+
         ]
         cflags = 0x08000000 if os.name == "nt" else 0
         self.proc = subprocess.Popen(
@@ -415,7 +418,7 @@ class HrishikeshVideoPlayer:
         video_menu.add_command(label="Toggle Subtitles         V", command=self.toggle_subtitle_visibility)
         video_menu.add_separator()
         video_menu.add_command(label="Reset Zoom & Pan         R", command=self.reset_zoom)
-        video_menu.add_command(label="Toggle Playlist          L", command=self.toggle_playlist)
+        # video_menu.add_command(label="Toggle Playlist          L", command=self.toggle_playlist)
         video_menu.add_command(label="Toggle Playlist          L / Ctrl+P", command=self.toggle_playlist)
         video_menu.add_command(label="Toggle Loop              O", command=self.toggle_loop)
         video_menu.add_command(label="Toggle Milliseconds      T", command=self.toggle_milliseconds)
@@ -818,6 +821,7 @@ class HrishikeshVideoPlayer:
     def set_speed(self, spd):
         self.current_speed = spd
         self.player.set_prop("speed", spd)
+        self.player.command("show-text", f"Speed: {spd:.2f}x", 1500)
         self.btn_speed_lbl.config(text=f"{spd:g}x", bg="#2563eb" if spd == 1.0 else "#d97706")
         self._update_status_tag()
 
