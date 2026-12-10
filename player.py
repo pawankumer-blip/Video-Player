@@ -25,7 +25,7 @@ except ImportError:
 
 VIDEO_EXTS = (".mp4", ".265", ".h265", ".asf", ".mkv", ".avi", ".mov", ".ts", ".m4v", ".webm")
 SUB_EXTS = (".srt", ".ass", ".ssa", ".vtt", ".sub")
-SPEED_STEPS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 4.25, 4.5, 5.0, 5.25, 5.5, 6.0, 8.0]
+SPEED_STEPS = [0.25, 0.5, 0.75, 1.0,2.0, 3.0, 4.0, 4.25, 4.5, 5.0, 6.0, 8.0, 16.0]
 
 
 def _find_mpv_exe():
@@ -481,10 +481,7 @@ class HrishikeshVideoPlayer:
 
         self.lbl_cur = tk.Label(t_row, text="00:00", font=("Consolas", 9, "bold"), bg="#181b20", fg="#e5e7eb", width=11)
         self.lbl_cur.pack(side="left")
-        self.lbl_tot = tk.Label(t_row, text="00:00", font=("Consolas", 9, "bold"), bg="#181b20", fg="#9ca3af", width=11)
-        self.lbl_tot.pack(side="right")
-
-
+        
         self.seek_var = tk.DoubleVar(value=0.0)
         self.seek_slider = tk.Scale(t_row, from_=0.0, to=100.0, resolution=0.001, orient="horizontal", variable=self.seek_var, showvalue=False, bg="#181b20", fg="#3b82f6", troughcolor="#374151", activebackground="#60a5fa", highlightthickness=0, bd=0, sliderrelief="flat")
         self.seek_slider.pack(side="left", fill="x", expand=True, padx=8)
