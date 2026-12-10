@@ -327,7 +327,7 @@ class HrishikeshVideoPlayer:
         self.current_index = -1
         self.is_fullscreen = False
         self.is_seeking = False
-        self.playlist_visible = True
+        self.playlist_visible = False
         self.zoom_level = 0.0
         self.pan_x = 0.0
         self.pan_y = 0.0
@@ -416,6 +416,7 @@ class HrishikeshVideoPlayer:
         video_menu.add_separator()
         video_menu.add_command(label="Reset Zoom & Pan         R", command=self.reset_zoom)
         video_menu.add_command(label="Toggle Playlist          L", command=self.toggle_playlist)
+        video_menu.add_command(label="Toggle Playlist          L / Ctrl+P", command=self.toggle_playlist)
         video_menu.add_command(label="Toggle Loop              O", command=self.toggle_loop)
         video_menu.add_command(label="Toggle Milliseconds      T", command=self.toggle_milliseconds)
         menubar.add_cascade(label="Video", menu=video_menu)
@@ -429,9 +430,9 @@ class HrishikeshVideoPlayer:
         self.video_frame = tk.Frame(self.body, bg="#000000")
         self.video_frame.pack(side="left", fill="both", expand=True)
 
-        self.sidebar = tk.Frame(self.body, bg="#181b20", width=290)
-        self.sidebar.pack(side="right", fill="y")
-        self.sidebar.pack_propagate(False)
+       # self.sidebar = tk.Frame(self.body, bg="#181b20", width=290)
+       # self.sidebar.pack(side="right", fill="y")
+       # self.sidebar.pack_propagate(False)
 
         sb_hdr = tk.Frame(self.sidebar, bg="#20242b", padx=10, pady=8)
         sb_hdr.pack(fill="x")
@@ -571,6 +572,7 @@ class HrishikeshVideoPlayer:
         self.root.bind("<M>", lambda e: self.toggle_mute())
         self.root.bind("<l>", lambda e: self.toggle_playlist())
         self.root.bind("<L>", lambda e: self.toggle_playlist())
+        self.root.bind("<Control-p>", lambda e: self.toggle_playlist())
         self.root.bind("<o>", lambda e: self.toggle_loop())
         self.root.bind("<O>", lambda e: self.toggle_loop())
         self.root.bind_all("<t>", lambda e: self.toggle_milliseconds())
