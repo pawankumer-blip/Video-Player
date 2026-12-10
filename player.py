@@ -479,8 +479,11 @@ class HrishikeshVideoPlayer:
         t_row = tk.Frame(self.controls, bg="#181b20")
         t_row.pack(fill="x", pady=(0, 6))
 
-        self.lbl_cur = tk.Label(t_row, text="00:00.000", font=("Consolas", 9, "bold"), bg="#181b20", fg="#e5e7eb", width=11)
+        self.lbl_cur = tk.Label(t_row, text="00:00", font=("Consolas", 9, "bold"), bg="#181b20", fg="#e5e7eb", width=11)
         self.lbl_cur.pack(side="left")
+        self.lbl_tot = tk.Label(t_row, text="00:00", font=("Consolas", 9, "bold"), bg="#181b20", fg="#9ca3af", width=11)
+        self.lbl_tot.pack(side="right")
+
 
         self.seek_var = tk.DoubleVar(value=0.0)
         self.seek_slider = tk.Scale(t_row, from_=0.0, to=100.0, resolution=0.001, orient="horizontal", variable=self.seek_var, showvalue=False, bg="#181b20", fg="#3b82f6", troughcolor="#374151", activebackground="#60a5fa", highlightthickness=0, bd=0, sliderrelief="flat")
@@ -952,15 +955,15 @@ class HrishikeshVideoPlayer:
             pos = self.player.get_prop("time-pos")
             dur = self.player.get_prop("duration")
             eof = self.player.get_prop("eof-reached")
-            if pos is not None:
-                cur_str = format_time(pos, show_ms=self.show_ms)
-                tot_str = format_time(dur, show_ms=self.show_ms) if (dur and dur > 0) else "--:--"
+            use_ms = getattr(self, "show_ms", False)
+            if pos is not None and dur is not None and dur > 0:
+                cur_str = format_time(pos, show_ms=use_ms)
+                tot_str = format_time(dur, show_ms=use_ms)
                 self.lbl_cur.config(text=cur_str)
                 self.lbl_tot.config(text=tot_str)
                 self.mpc_time_var.set(f"{cur_str} / {tot_str}")
-                if not self.is_seeking and dur and dur > 0:
+                if not self.is_seeking:
                     self.seek_var.set((pos / dur) * 100.0)
-            
             if eof and not self.is_paused and self.loop_mode != "one":
                 if self.current_index + 1 < len(self.playlist):
                     self.next_track()
