@@ -676,11 +676,11 @@ class HrishikeshVideoPlayer:
 
     def open_files(self):
         paths = pick_files_native()
-      if not paths:
-          return
-      if len(paths) == 1:
-          self._load_single_file_with_folder(paths[0])
-      else:
+        if not paths:
+            return
+        if len(paths) == 1:
+            self._load_single_file_with_folder(paths[0])
+        else:
           self.current_folder = None
           self.add_to_playlist(paths, auto_play=(self.current_index == -1))
             
