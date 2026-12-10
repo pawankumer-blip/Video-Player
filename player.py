@@ -189,6 +189,8 @@ class MpvIpcController:
             "--hr-seek-framedrop=no",
             "--demuxer-lavf-o=analyzeduration=10000000,probesize=10000000",
             "--vo=gpu,direct3d,x11,sdl",
+            "--input-vo-keyboard=no",
+            "--input-cursor=yes",
             "--hwdec=no",
             "--vd-lavc-show-all=yes",
             "--sub-auto=fuzzy",
@@ -537,6 +539,7 @@ class HrishikeshVideoPlayer:
         self.video_frame.update_idletasks()
         wid = self.video_frame.winfo_id()
         self.player = MpvIpcController(wid)
+        self.player.command("keybind", "MBTN_LEFT_DBL", "cycle fullscreen")
 
         self.video_frame.bind("<Double-Button-1>", lambda e: self.toggle_fullscreen())
         self.video_frame.bind("<MouseWheel>", self._on_mouse_wheel)
@@ -880,11 +883,13 @@ class HrishikeshVideoPlayer:
     def toggle_fullscreen(self):
         self.is_fullscreen = not self.is_fullscreen
         self.root.attributes("-fullscreen", self.is_fullscreen)
+        self.player.set_prop("fullscreen", self.is_fullscreen)
 
     def exit_fullscreen(self):
         if self.is_fullscreen:
             self.is_fullscreen = False
             self.root.attributes("-fullscreen", False)
+            self.player.set_prop("fullscreen", False)
 
     def toggle_playlist(self):
         if self.playlist_visible:
@@ -955,6 +960,11 @@ class HrishikeshVideoPlayer:
 
     def _poll_status(self):
         try:
+            
+            mpv_fs = self.player.get_prop("fullscreen")
+            if mpv_fs is not None and bool(mpv_fs) != self.is_fullscreen:
+                self.toggle_fullscreen()
+            
             pos = self.player.get_prop("time-pos")
             dur = self.player.get_prop("duration")
             eof = self.player.get_prop("eof-reached")
