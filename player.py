@@ -761,16 +761,15 @@ class HrishikeshVideoPlayer:
             self.btn_sub.config(text=f"💬 #{sid}", bg="#2563eb", fg="#ffffff")
         else:
             self.btn_sub.config(text="💬 Off", bg="#272b33", fg="#f3f4f6")
-                def _load_single_file_with_folder(self, filepath):
+    
+    def _load_single_file_with_folder(self, filepath):
         filepath = os.path.abspath(filepath)
         folder = os.path.dirname(filepath)
 
-        # If this video is already in the active playlist from the same folder, just jump to it
         if self.current_folder == folder and filepath in self.playlist:
             self.play_index(self.playlist.index(filepath))
             return
 
-        # Scan ONLY the same immediate folder (no subfolders) for video files
         siblings = []
         try:
             for fn in sorted(os.listdir(folder)):
@@ -783,13 +782,11 @@ class HrishikeshVideoPlayer:
         if filepath not in siblings:
             siblings.insert(0, filepath)
 
-        # Replace playlist with this folder's videos and play the chosen file
         self.playlist.clear()
         self.listbox.delete(0, "end")
         self.current_folder = folder
         self.add_to_playlist(siblings, auto_play=False)
         self.play_index(self.playlist.index(filepath))
-
 
     def add_to_playlist(self, paths, auto_play=False):
         start_idx = len(self.playlist)
