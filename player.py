@@ -187,6 +187,7 @@ class MpvIpcController:
             "--input-vo-keyboard=no",
             "--hr-seek=yes",
             "--hr-seek-framedrop=no",
+            "--demuxer-lavf-o=analyzeduration=10000000,probesize=10000000",
             "--vo=gpu,direct3d,x11,sdl",
             "--hwdec=no",
             "--vd-lavc-show-all=yes",
@@ -339,7 +340,7 @@ class HrishikeshVideoPlayer:
         self.loop_mode = "off"
         self.sub_visible = True
         self.status_var = tk.StringVar(value="Ready — Drop videos or press Ctrl+O")
-        self.mpc_time_var = tk.StringVar(value="00:00.000 / 00:00.000")
+        self.mpc_time_var = tk.StringVar(value="00:00 / 00:00")
 
         self._build_menu()
         self._build_ui()
@@ -951,14 +952,15 @@ class HrishikeshVideoPlayer:
             pos = self.player.get_prop("time-pos")
             dur = self.player.get_prop("duration")
             eof = self.player.get_prop("eof-reached")
-            if pos is not None and dur is not None and dur > 0:
-               cur_str = format_time(pos, show_ms=self.show_ms)
-               tot_str = format_time(dur, show_ms=self.show_ms)
+            if pos is not None:
+                cur_str = format_time(pos, show_ms=self.show_ms)
+                tot_str = format_time(dur, show_ms=self.show_ms) if (dur and dur > 0) else "--:--"
                 self.lbl_cur.config(text=cur_str)
                 self.lbl_tot.config(text=tot_str)
                 self.mpc_time_var.set(f"{cur_str} / {tot_str}")
-                if not self.is_seeking:
+                if not self.is_seeking and dur and dur > 0:
                     self.seek_var.set((pos / dur) * 100.0)
+            
             if eof and not self.is_paused and self.loop_mode != "one":
                 if self.current_index + 1 < len(self.playlist):
                     self.next_track()
