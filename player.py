@@ -634,13 +634,13 @@ class HrishikeshVideoPlayer:
             paths.append(buf)
         self._ingest_dropped_paths(paths)
 
-    def _ingest_dropped_paths(self, paths):
+        def _ingest_dropped_paths(self, paths):
         videos = []
         subs = []
         for p in paths:
             p = p.strip()
             if os.path.isdir(p):
-                videos.extend(self._scan_folder_videos(p))               
+                videos.extend(self._scan_folder_videos(p))
             elif os.path.isfile(p):
                 if p.lower().endswith(VIDEO_EXTS):
                     videos.append(p)
