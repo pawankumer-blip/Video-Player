@@ -436,7 +436,7 @@ class HrishikeshVideoPlayer:
         self.video_frame = tk.Frame(self.body, bg="#000000")
         self.video_frame.pack(side="left", fill="both", expand=True)
 
-               self.sidebar = tk.Frame(self.body, bg="#f0f0f0", width=290)
+        self.sidebar = tk.Frame(self.body, bg="#f0f0f0", width=290)
         # self.sidebar.pack(side="right", fill="y")
         self.sidebar.pack_propagate(False)
 
@@ -468,14 +468,14 @@ class HrishikeshVideoPlayer:
             anchor="w",
         ).pack(side="left", fill="x", expand=True)
 
-        self.lbl_mpc_time = tk.Label(
-            self.status_bar,
-            textvariable=self.mpc_time_var,
-            font=("Consolas", 10, "bold"),
-            bg="#e5e7eb",
-            fg="#0078d7",
-            anchor="e",
-            cursor="hand2",
+        # self.lbl_mpc_time = tk.Label(
+         #   self.status_bar,
+          #  textvariable=self.mpc_time_var,
+           # font=("Consolas", 10, "bold"),
+           # bg="#e5e7eb",
+            # fg="#0078d7",
+             #anchor="e",
+            # cursor="hand2",
         )
         self.lbl_mpc_time.pack(side="right")
         self.lbl_mpc_time.bind("<Button-1>", lambda e: self.goto_time_dialog())
@@ -640,10 +640,7 @@ class HrishikeshVideoPlayer:
         for p in paths:
             p = p.strip()
             if os.path.isdir(p):
-                for dp, _, fns in os.walk(p):
-                    for fn in sorted(fns):
-                        if fn.lower().endswith(VIDEO_EXTS):
-                            videos.append(os.path.join(dp, fn))
+                videos.extend(self._scan_folder_videos(p))               
             elif os.path.isfile(p):
                 if p.lower().endswith(VIDEO_EXTS):
                     videos.append(p)
@@ -672,11 +669,7 @@ class HrishikeshVideoPlayer:
         folder = pick_folder_native()
         if not folder:
             return
-        found = []
-        for dp, _, fns in os.walk(folder):
-            for fn in sorted(fns):
-                if fn.lower().endswith(VIDEO_EXTS):
-                    found.append(os.path.join(dp, fn))
+        found = self._scan_folder_videos(folder)
         if not found:
             messagebox.showinfo("No Videos Found", "No video files found in that folder.")
             return
@@ -746,10 +739,29 @@ class HrishikeshVideoPlayer:
             self.btn_sub.config(text=f"💬 #{sid}", bg="#2563eb", fg="#ffffff")
         else:
             self.btn_sub.config(text="💬 Off", bg="#272b33", fg="#f3f4f6")
+    def _scan_folder_videos(self, folder):
+        found = []
+        for dp, _, fns in os.walk(folder):
+            mp4_stems = {
+                os.path.splitext(fn)[0].lower()
+                for fn in fns
+                if fn.lower().endswith(".mp4")
+            }
+            for fn in sorted(fns):
+                low = fn.lower()
+                if not low.endswith(VIDEO_EXTS):
+                    continue
+                stem = os.path.splitext(fn)[0].lower()
+                if low.endswith((".265", ".h265")) and stem in mp4_stems:
+                    continue
+                found.append(os.path.join(dp, fn))
+        return found
+
 
     def _load_single_file_with_folder(self, filepath):
         filepath = os.path.abspath(filepath)
         folder = os.path.dirname(filepath)
+        target_ext = os.path.splitext(filepath)[1].lower()
 
         if self.current_folder == folder and filepath in self.playlist:
             self.play_index(self.playlist.index(filepath))
@@ -759,7 +771,7 @@ class HrishikeshVideoPlayer:
         try:
             for fn in sorted(os.listdir(folder)):
                 full_p = os.path.join(folder, fn)
-                if os.path.isfile(full_p) and fn.lower().endswith(VIDEO_EXTS):
+                if os.path.isfile(full_p) and fn.lower().endswith(target_ext):
                     siblings.append(full_p)
         except Exception:
             siblings = [filepath]
@@ -897,15 +909,19 @@ class HrishikeshVideoPlayer:
         w = max(1, self.seek_slider.winfo_width())
         ratio = max(0.0, min(1.0, event.x / w))
         self.seek_var.set(ratio * 100.0)
+        self._draw_seek_bar()
         dur = self.player.get_prop("duration")
         if dur and dur > 0:
             self.player.command("seek", ratio * dur, "absolute+exact")
+         else:
+            self.player.command("seek", ratio * 100.0, "absolute-percent")    
         return "break"
 
     def _on_seek_drag(self, event):
         w = max(1, self.seek_slider.winfo_width())
         ratio = max(0.0, min(1.0, event.x / w))
         self.seek_var.set(ratio * 100.0)
+        self._draw_seek_bar()
         self._on_seek_hover(event)
         return "break"
 
@@ -914,9 +930,12 @@ class HrishikeshVideoPlayer:
         w = max(1, self.seek_slider.winfo_width())
         ratio = max(0.0, min(1.0, event.x / w))
         self.seek_var.set(ratio * 100.0)
+        self._draw_seek_bar()
         dur = self.player.get_prop("duration")
         if dur and dur > 0:
             self.player.command("seek", ratio * dur, "absolute+exact")
+        else:
+            self.player.command("seek", ratio * 100.0, "absolute-percent")   
         self.is_seeking = False
         return "break"
 
