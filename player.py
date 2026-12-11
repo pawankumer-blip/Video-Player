@@ -387,16 +387,16 @@ class HrishikeshVideoPlayer:
             pass
 
     def _build_menu(self):
-        self.menubar = tk.Menu(self.root, bg="#1e2228", fg="#f3f4f6", activebackground="#2563eb", activeforeground="#ffffff")
+        self.menubar = tk.Menu(self.root, bg="#f0f0f0", fg="#1f2937", activebackground="#0078d7", activeforeground="#ffffff")
 
-        media_menu = tk.Menu(self.menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
+        media_menu = tk.Menu(self.menubar, tearoff=0, bg="#ffffff", fg="#1f2937", activebackground="#0078d7", activeforeground="#ffffff")
         media_menu.add_command(label="Open File(s)...          Ctrl+O", command=self.open_files)
         media_menu.add_command(label="Open Folder...           Ctrl+F", command=self.open_folder)
         media_menu.add_separator()
         media_menu.add_command(label="Quit                     Ctrl+Q", command=self._on_close)
         self.menubar.add_cascade(label="Media", menu=media_menu)
 
-        play_menu = tk.Menu(self.menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
+        play_menu = tk.Menu(self.menubar, tearoff=0, bg="#ffffff", fg="#1f2937", activebackground="#0078d7", activeforeground="#ffffff")
         play_menu.add_command(label="Play / Pause             Space", command=self.toggle_play)
         play_menu.add_command(label="Stop                     X", command=self.stop_playback)
         play_menu.add_command(label="Previous                 P", command=self.prev_track)
@@ -412,7 +412,7 @@ class HrishikeshVideoPlayer:
         play_menu.add_command(label="Normal Speed (1.0x)      1", command=lambda: self.set_speed(1.0))
         self.menubar.add_cascade(label="Playback", menu=play_menu)
 
-        video_menu = tk.Menu(self.menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
+        video_menu = tk.Menu(self.menubar, tearoff=0, bg="#ffffff", fg="#1f2937", activebackground="#0078d7", activeforeground="#ffffff")
         video_menu.add_command(label="Fullscreen               F", command=self.toggle_fullscreen)
         video_menu.add_command(label="Take Snapshot (.jpeg)    S", command=self.take_snapshot)
         video_menu.add_command(label="Record Video (.mp4)      C", command=self.toggle_record)
@@ -436,35 +436,35 @@ class HrishikeshVideoPlayer:
         self.video_frame = tk.Frame(self.body, bg="#000000")
         self.video_frame.pack(side="left", fill="both", expand=True)
 
-        self.sidebar = tk.Frame(self.body, bg="#181b20", width=290)
+               self.sidebar = tk.Frame(self.body, bg="#f0f0f0", width=290)
         # self.sidebar.pack(side="right", fill="y")
         self.sidebar.pack_propagate(False)
 
-        sb_hdr = tk.Frame(self.sidebar, bg="#20242b", padx=10, pady=8)
+        sb_hdr = tk.Frame(self.sidebar, bg="#e2e8f0", padx=10, pady=8)
         sb_hdr.pack(fill="x")
-        tk.Label(sb_hdr, text="Playlist", font=("Segoe UI", 10, "bold"), bg="#20242b", fg="#f9fafb").pack(side="left")
-        tk.Button(sb_hdr, text="Clear", font=("Segoe UI", 8), bg="#374151", fg="#f9fafb", relief="flat", padx=8, command=self.clear_playlist).pack(side="right")
-        tk.Button(sb_hdr, text="+ Folder", font=("Segoe UI", 8, "bold"), bg="#2563eb", fg="#ffffff", relief="flat", padx=8, command=self.open_folder).pack(side="right", padx=(0, 6))
+        tk.Label(sb_hdr, text="Playlist", font=("Segoe UI", 10, "bold"), bg="#e2e8f0", fg="#111827").pack(side="left")
+        tk.Button(sb_hdr, text="Clear", font=("Segoe UI", 8), bg="#cbd5e1", fg="#111827", relief="flat", padx=8, command=self.clear_playlist).pack(side="right")
+        tk.Button(sb_hdr, text="+ Folder", font=("Segoe UI", 8, "bold"), bg="#0078d7", fg="#ffffff", relief="flat", padx=8, command=self.open_folder).pack(side="right", padx=(0, 6))
 
-        list_wrap = tk.Frame(self.sidebar, bg="#181b20")
+        list_wrap = tk.Frame(self.sidebar, bg="#f0f0f0")
         list_wrap.pack(fill="both", expand=True, padx=6, pady=6)
 
-        self.listbox = tk.Listbox(list_wrap, bg="#121417", fg="#e5e7eb", selectbackground="#2563eb", selectforeground="#ffffff", font=("Segoe UI", 9), borderwidth=0, highlightthickness=0, activestyle="none")
+        self.listbox = tk.Listbox(list_wrap, bg="#ffffff", fg="#111827", selectbackground="#0078d7", selectforeground="#ffffff", font=("Segoe UI", 9), borderwidth=1, relief="solid", highlightthickness=0, activestyle="none")
         sb_scroll = ttk.Scrollbar(list_wrap, orient="vertical", command=self.listbox.yview)
         self.listbox.configure(yscrollcommand=sb_scroll.set)
         self.listbox.pack(side="left", fill="both", expand=True)
         sb_scroll.pack(side="right", fill="y")
         self.listbox.bind("<Double-Button-1>", self._on_playlist_double_click)
 
-        self.status_bar = tk.Frame(self.root, bg="#0f1115", padx=10, pady=4)
+        self.status_bar = tk.Frame(self.root, bg="#e5e7eb", padx=10, pady=3)
         self.status_bar.pack(fill="x", side="bottom")
 
         tk.Label(
             self.status_bar,
             textvariable=self.status_var,
             font=("Segoe UI", 9),
-            bg="#0f1115",
-            fg="#9ca3af",
+            bg="#e5e7eb",
+            fg="#374151",
             anchor="w",
         ).pack(side="left", fill="x", expand=True)
 
@@ -472,42 +472,42 @@ class HrishikeshVideoPlayer:
             self.status_bar,
             textvariable=self.mpc_time_var,
             font=("Consolas", 10, "bold"),
-            bg="#0f1115",
-            fg="#60a5fa",
+            bg="#e5e7eb",
+            fg="#0078d7",
             anchor="e",
             cursor="hand2",
         )
         self.lbl_mpc_time.pack(side="right")
         self.lbl_mpc_time.bind("<Button-1>", lambda e: self.goto_time_dialog())
 
-        self.controls = tk.Frame(self.root, bg="#181b20", padx=12, pady=8)
+        self.controls = tk.Frame(self.root, bg="#f0f0f0", padx=12, pady=6)
         self.controls.pack(fill="x", side="bottom")
 
-        t_row = tk.Frame(self.controls, bg="#181b20")
+        t_row = tk.Frame(self.controls, bg="#f0f0f0")
         t_row.pack(fill="x", pady=(0, 6))
 
-        self.lbl_cur = tk.Label(t_row, text="00:00", font=("Consolas", 9, "bold"), bg="#181b20", fg="#e5e7eb", width=11)
+        self.lbl_cur = tk.Label(t_row, text="00:00", font=("Consolas", 9, "bold"), bg="#f0f0f0", fg="#111827", width=11)
         self.lbl_cur.pack(side="left")
 
         self.seek_var = tk.DoubleVar(value=0.0)
-        self.seek_slider = tk.Scale(t_row, from_=0.0, to=100.0, resolution=0.001, orient="horizontal", variable=self.seek_var, showvalue=False, bg="#181b20", fg="#3b82f6", troughcolor="#374151", activebackground="#60a5fa", highlightthickness=0, bd=0, sliderrelief="flat")
+        self.seek_slider = tk.Canvas(t_row, height=16, bg="#f0f0f0", highlightthickness=0, cursor="hand2")
         self.seek_slider.pack(side="left", fill="x", expand=True, padx=8)
+        self.seek_slider.bind("<Configure>", lambda e: self._draw_seek_bar())
         self.seek_slider.bind("<ButtonPress-1>", self._on_seek_press)
-        self.seek_slider.bind("<ButtonRelease-1>", self._on_seek_release)
         self.seek_slider.bind("<B1-Motion>", self._on_seek_drag)
-
+        self.seek_slider.bind("<ButtonRelease-1>", self._on_seek_release)
         self.seek_slider.bind("<Motion>", self._on_seek_hover)
         self.seek_slider.bind("<Leave>", self._hide_seek_tooltip)
 
-        self.lbl_tot = tk.Label(t_row, text="00:00.000", font=("Consolas", 9, "bold"), bg="#181b20", fg="#9ca3af", width=11)
+        self.lbl_tot = tk.Label(t_row, text="00:00.000", font=("Consolas", 9, "bold"), bg="#f0f0f0", fg="#374151", width=11)
         self.lbl_tot.pack(side="right")
 
-        b_row = tk.Frame(self.controls, bg="#181b20")
+        b_row = tk.Frame(self.controls, bg="#f0f0f0")
         b_row.pack(fill="x")
 
-        btn_style = dict(font=("Segoe UI", 9, "bold"), bg="#272b33", fg="#f3f4f6", relief="flat", padx=8, pady=4, bd=0)
+        btn_style = dict(font=("Segoe UI", 9, "bold"), bg="#e2e8f0", fg="#111827", activebackground="#cbd5e1", activeforeground="#000000", relief="flat", padx=8, pady=4, bd=0)
 
-        self.btn_play = tk.Button(b_row, text="▶ Play", width=8, bg="#16a34a", fg="#ffffff", font=("Segoe UI", 9, "bold"), relief="flat", pady=4, command=self.toggle_play)
+        self.btn_play = tk.Button(b_row, text="▶ Play", width=8, bg="#0078d7", fg="#ffffff", activebackground="#005a9e", activeforeground="#ffffff", font=("Segoe UI", 9, "bold"), relief="flat", pady=4, command=self.toggle_play)
         self.btn_play.pack(side="left", padx=(0, 5))
 
         tk.Button(b_row, text="⏮", **btn_style, command=self.prev_track).pack(side="left", padx=2)
@@ -519,7 +519,7 @@ class HrishikeshVideoPlayer:
         tk.Button(b_row, text="Step ⏭|", **btn_style, command=self.frame_step).pack(side="left", padx=(6, 2))
         tk.Button(b_row, text="📷 Snap", **btn_style, command=self.take_snapshot).pack(side="left", padx=2)
 
-        self.btn_rec = tk.Button(b_row, text="⏺ Rec", font=("Segoe UI", 9, "bold"), bg="#374151", fg="#f87171", relief="flat", padx=8, pady=4, bd=0, command=self.toggle_record)
+        self.btn_rec = tk.Button(b_row, text="⏺ Rec", font=("Segoe UI", 9, "bold"), bg="#fee2e2", fg="#dc2626", relief="flat", padx=8, pady=4, bd=0, command=self.toggle_record)
         self.btn_rec.pack(side="left", padx=2)
 
         self.btn_loop = tk.Button(b_row, text="🔁 Off", **btn_style, command=self.toggle_loop)
@@ -528,10 +528,10 @@ class HrishikeshVideoPlayer:
         self.btn_sub = tk.Button(b_row, text="💬 Sub", **btn_style, command=self.cycle_subtitle)
         self.btn_sub.pack(side="left", padx=2)
 
-        spd_frame = tk.Frame(b_row, bg="#181b20")
+        spd_frame = tk.Frame(b_row, bg="#f0f0f0")
         spd_frame.pack(side="left", padx=(8, 0))
         tk.Button(spd_frame, text="➖", **btn_style, command=lambda: self.step_speed(-1)).pack(side="left", padx=1)
-        self.btn_speed_lbl = tk.Button(spd_frame, text="1.0x", font=("Segoe UI", 9, "bold"), bg="#2563eb", fg="#ffffff", relief="flat", padx=8, pady=4, command=lambda: self.set_speed(1.0))
+        self.btn_speed_lbl = tk.Button(spd_frame, text="1.0x", font=("Segoe UI", 9, "bold"), bg="#0078d7", fg="#ffffff", relief="flat", padx=8, pady=4, command=lambda: self.set_speed(1.0))
         self.btn_speed_lbl.pack(side="left", padx=2)
         tk.Button(spd_frame, text="➕", **btn_style, command=lambda: self.step_speed(1)).pack(side="left", padx=1)
 
@@ -872,6 +872,25 @@ class HrishikeshVideoPlayer:
         if self.current_index >= 0 and self.current_index < len(self.playlist):
             fp = self.playlist[self.current_index]
             self.status_var.set(f"Playing [{self.current_index + 1}/{len(self.playlist)}] ({self.current_speed:g}x): {fp}")
+     
+    def _draw_seek_bar(self):
+        c = self.seek_slider
+        c.delete("all")
+        w = max(1, c.winfo_width())
+        h = max(1, c.winfo_height())
+        cy = h // 2
+        pct = max(0.0, min(100.0, self.seek_var.get())) / 100.0
+        fill_x = int(w * pct)
+
+        # Light gray background track (VLC unplayed bar)
+        c.create_rectangle(0, cy - 3, w, cy + 3, fill="#cbd5e1", outline="#94a3b8", width=1)
+        # Bright VLC blue progress fill
+        if fill_x > 0:
+            c.create_rectangle(0, cy - 3, fill_x, cy + 3, fill="#0078d7", outline="")
+        # Scrubber handle
+        tx = max(5, min(w - 5, fill_x))
+        c.create_oval(tx - 5, cy - 5, tx + 5, cy + 5, fill="#0078d7", outline="#ffffff", width=1)
+
 
     def _on_seek_press(self, event):
         self.is_seeking = True
