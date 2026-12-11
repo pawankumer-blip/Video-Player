@@ -685,7 +685,7 @@ class HrishikeshVideoPlayer:
             "Enter timestamp (MM:SS.mmm or HH:MM:SS.mmm):",
             initialvalue=format_time(cur, show_ms=True),
             parent=self.root,
-        )
+      
         if val:
             sec = parse_timecode(val)
             if sec is not None and sec >= 0:
