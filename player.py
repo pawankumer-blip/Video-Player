@@ -685,7 +685,7 @@ class HrishikeshVideoPlayer:
             "Enter timestamp (MM:SS.mmm or HH:MM:SS.mmm):",
             initialvalue=format_time(cur, show_ms=True),
             parent=self.root,
-      
+        )      
         if val:
             sec = parse_timecode(val)
             if sec is not None and sec >= 0:
@@ -739,6 +739,7 @@ class HrishikeshVideoPlayer:
             self.btn_sub.config(text=f"💬 #{sid}", bg="#2563eb", fg="#ffffff")
         else:
             self.btn_sub.config(text="💬 Off", bg="#272b33", fg="#f3f4f6")
+
     def _scan_folder_videos(self, folder):
         found = []
         for dp, _, fns in os.walk(folder):
@@ -756,8 +757,7 @@ class HrishikeshVideoPlayer:
                     continue
                 found.append(os.path.join(dp, fn))
         return found
-
-
+    
     def _load_single_file_with_folder(self, filepath):
         filepath = os.path.abspath(filepath)
         folder = os.path.dirname(filepath)
