@@ -422,7 +422,6 @@ class HrishikeshVideoPlayer:
         video_menu.add_command(label="Toggle Subtitles         V", command=self.toggle_subtitle_visibility)
         video_menu.add_separator()
         video_menu.add_command(label="Reset Zoom & Pan         R", command=self.reset_zoom)
-        video_menu.add_command(label="Toggle Playlist          L / Ctrl+P", command=self.toggle_playlist)
         video_menu.add_command(label="Toggle Loop              O", command=self.toggle_loop)
         video_menu.add_command(label="Toggle Milliseconds      T", command=self.toggle_milliseconds)
         self.menubar.add_cascade(label="Video", menu=video_menu)
@@ -468,26 +467,15 @@ class HrishikeshVideoPlayer:
             anchor="w",
         ).pack(side="left", fill="x", expand=True)
 
-        # self.lbl_mpc_time = tk.Label(
-         #   self.status_bar,
-          #  textvariable=self.mpc_time_var,
-           # font=("Consolas", 10, "bold"),
-           # bg="#e5e7eb",
-            # fg="#0078d7",
-             #anchor="e",
-            # cursor="hand2",
-        )
-        self.lbl_mpc_time.pack(side="right")
-        self.lbl_mpc_time.bind("<Button-1>", lambda e: self.goto_time_dialog())
-
         self.controls = tk.Frame(self.root, bg="#f0f0f0", padx=12, pady=6)
         self.controls.pack(fill="x", side="bottom")
 
         t_row = tk.Frame(self.controls, bg="#f0f0f0")
         t_row.pack(fill="x", pady=(0, 6))
 
-        self.lbl_cur = tk.Label(t_row, text="00:00", font=("Consolas", 9, "bold"), bg="#f0f0f0", fg="#111827", width=11)
+        self.lbl_cur = tk.Label(t_row, text="00:00", font=("Consolas", 9, "bold"), bg="#f0f0f0", fg="#111827", width=11, cursor="hand2")
         self.lbl_cur.pack(side="left")
+        self.lbl_cur.bind("<Button-1>", lambda e: self.goto_time_dialog())
 
         self.seek_var = tk.DoubleVar(value=0.0)
         self.seek_slider = tk.Canvas(t_row, height=16, bg="#f0f0f0", highlightthickness=0, cursor="hand2")
@@ -510,6 +498,7 @@ class HrishikeshVideoPlayer:
         self.btn_play = tk.Button(b_row, text="▶ Play", width=8, bg="#0078d7", fg="#ffffff", activebackground="#005a9e", activeforeground="#ffffff", font=("Segoe UI", 9, "bold"), relief="flat", pady=4, command=self.toggle_play)
         self.btn_play.pack(side="left", padx=(0, 5))
 
+        tk.Button(b_row, text="⏮", **btn_style, command=self.prev_track).pack(side="left", padx=2)
         tk.Button(b_row, text="⏮", **btn_style, command=self.prev_track).pack(side="left", padx=2)
         tk.Button(b_row, text="⏪ -5s", **btn_style, command=lambda: self.seek_relative(-5)).pack(side="left", padx=2)
         tk.Button(b_row, text="⏹ Stop", **btn_style, command=self.stop_playback).pack(side="left", padx=2)
@@ -685,12 +674,11 @@ class HrishikeshVideoPlayer:
             "Enter timestamp (MM:SS.mmm or HH:MM:SS.mmm):",
             initialvalue=format_time(cur, show_ms=True),
             parent=self.root,
-        )      
+        )
         if val:
             sec = parse_timecode(val)
             if sec is not None and sec >= 0:
                 self.player.command("seek", sec, "absolute+exact")
-
     def load_subtitle(self):
         if self.current_index < 0:
             messagebox.showinfo("No Video Loaded", "Play a video first before loading a subtitle file.")
@@ -736,9 +724,9 @@ class HrishikeshVideoPlayer:
     def _refresh_sub_button(self):
         sid = self.player.get_prop("sid")
         if sid and sid != "no" and self.sub_visible:
-            self.btn_sub.config(text=f"💬 #{sid}", bg="#2563eb", fg="#ffffff")
+            self.btn_sub.config(text=f"💬 #{sid}", bg="#0078d7", fg="#ffffff")
         else:
-            self.btn_sub.config(text="💬 Off", bg="#272b33", fg="#f3f4f6")
+            self.btn_sub.config(text="💬 Off", bg="#e2e8f0", fg="#111827")
 
     def _scan_folder_videos(self, folder):
         found = []
@@ -757,7 +745,7 @@ class HrishikeshVideoPlayer:
                     continue
                 found.append(os.path.join(dp, fn))
         return found
-    
+
     def _load_single_file_with_folder(self, filepath):
         filepath = os.path.abspath(filepath)
         folder = os.path.dirname(filepath)
@@ -833,16 +821,17 @@ class HrishikeshVideoPlayer:
             return
         self.is_paused = not self.is_paused
         self.player.set_prop("pause", self.is_paused)
-        self.btn_play.config(text="▶ Play" if self.is_paused else "⏸ Pause", bg="#16a34a" if self.is_paused else "#d97706")
+        self.btn_play.config(text="▶ Play" if self.is_paused else "⏸ Pause", bg="#0078d7" if self.is_paused else "#d97706")
 
     def stop_playback(self):
         if self.is_recording:
             self._stop_recording()
         self.player.command("stop")
         self.is_paused = False
-        self.btn_play.config(text="▶ Play", bg="#16a34a")
-        self.btn_sub.config(text="💬 Sub", bg="#272b33", fg="#f3f4f6")
+        self.btn_play.config(text="▶ Play", bg="#0078d7")
+        self.btn_sub.config(text="💬 Sub", bg="#e2e8f0", fg="#111827")
         self.seek_var.set(0.0)
+        self._draw_seek_bar()
         self.lbl_cur.config(text="00:00.000")
         self.mpc_time_var.set("00:00.000 / 00:00.000")
         self.status_var.set("Playback Stopped (Press Space to Play)")
@@ -861,12 +850,12 @@ class HrishikeshVideoPlayer:
     def frame_step(self):
         self.player.command("frame-step")
         self.is_paused = True
-        self.btn_play.config(text="▶ Play", bg="#16a34a")
+        self.btn_play.config(text="▶ Play", bg="#0078d7")
 
     def frame_back_step(self):
         self.player.command("frame-back-step")
         self.is_paused = True
-        self.btn_play.config(text="▶ Play", bg="#16a34a")
+        self.btn_play.config(text="▶ Play", bg="#0078d7")
 
     def step_speed(self, direction):
         cur = min(SPEED_STEPS, key=lambda x: abs(x - self.current_speed))
@@ -877,14 +866,13 @@ class HrishikeshVideoPlayer:
         self.current_speed = spd
         self.player.set_prop("speed", spd)
         self.player.command("show-text", f"Speed: {spd:.2f}x", 1500)
-        self.btn_speed_lbl.config(text=f"{spd:g}x", bg="#2563eb" if spd == 1.0 else "#d97706")
+        self.btn_speed_lbl.config(text=f"{spd:g}x", bg="#0078d7" if spd == 1.0 else "#d97706")
         self._update_status_tag()
 
     def _update_status_tag(self):
         if self.current_index >= 0 and self.current_index < len(self.playlist):
             fp = self.playlist[self.current_index]
             self.status_var.set(f"Playing [{self.current_index + 1}/{len(self.playlist)}] ({self.current_speed:g}x): {fp}")
-     
     def _draw_seek_bar(self):
         c = self.seek_slider
         c.delete("all")
@@ -894,15 +882,11 @@ class HrishikeshVideoPlayer:
         pct = max(0.0, min(100.0, self.seek_var.get())) / 100.0
         fill_x = int(w * pct)
 
-        # Light gray background track (VLC unplayed bar)
         c.create_rectangle(0, cy - 3, w, cy + 3, fill="#cbd5e1", outline="#94a3b8", width=1)
-        # Bright VLC blue progress fill
         if fill_x > 0:
             c.create_rectangle(0, cy - 3, fill_x, cy + 3, fill="#0078d7", outline="")
-        # Scrubber handle
         tx = max(5, min(w - 5, fill_x))
         c.create_oval(tx - 5, cy - 5, tx + 5, cy + 5, fill="#0078d7", outline="#ffffff", width=1)
-
 
     def _on_seek_press(self, event):
         self.is_seeking = True
@@ -913,8 +897,8 @@ class HrishikeshVideoPlayer:
         dur = self.player.get_prop("duration")
         if dur and dur > 0:
             self.player.command("seek", ratio * dur, "absolute+exact")
-         else:
-            self.player.command("seek", ratio * 100.0, "absolute-percent")    
+        else:
+            self.player.command("seek", ratio * 100.0, "absolute-percent")
         return "break"
 
     def _on_seek_drag(self, event):
@@ -926,7 +910,6 @@ class HrishikeshVideoPlayer:
         return "break"
 
     def _on_seek_release(self, event):
-        self.is_seeking = False
         w = max(1, self.seek_slider.winfo_width())
         ratio = max(0.0, min(1.0, event.x / w))
         self.seek_var.set(ratio * 100.0)
@@ -935,7 +918,7 @@ class HrishikeshVideoPlayer:
         if dur and dur > 0:
             self.player.command("seek", ratio * dur, "absolute+exact")
         else:
-            self.player.command("seek", ratio * 100.0, "absolute-percent")   
+            self.player.command("seek", ratio * 100.0, "absolute-percent")
         self.is_seeking = False
         return "break"
 
@@ -1078,7 +1061,7 @@ class HrishikeshVideoPlayer:
     def _stop_recording(self):
         end_pos = self.player.get_prop("time-pos")
         self.is_recording = False
-        self.btn_rec.config(text="⏺ Rec", bg="#374151", fg="#f87171")
+        self.btn_rec.config(text="⏺ Rec", bg="#fee2e2", fg="#dc2626")
         if self.rec_output_path and end_pos is not None and float(end_pos) > getattr(self, "rec_start_pos", 0.0):
             res = self.player.command("dump-cache", self.rec_start_pos, float(end_pos), self.rec_output_path)
             if res.get("error") == "success":
@@ -1091,10 +1074,10 @@ class HrishikeshVideoPlayer:
         self.loop_mode = modes[(modes.index(self.loop_mode) + 1) % len(modes)]
         if self.loop_mode == "off":
             self.player.set_prop("loop-file", "no")
-            self.btn_loop.config(text="🔁 Off", bg="#272b33", fg="#f3f4f6")
+            self.btn_loop.config(text="🔁 Off", bg="#e2e8f0", fg="#111827")
         elif self.loop_mode == "one":
             self.player.set_prop("loop-file", "inf")
-            self.btn_loop.config(text="🔂 One", bg="#2563eb", fg="#ffffff")
+            self.btn_loop.config(text="🔂 One", bg="#0078d7", fg="#ffffff")
         else:
             self.player.set_prop("loop-file", "no")
             self.btn_loop.config(text="🔁 All", bg="#16a34a", fg="#ffffff")
@@ -1134,6 +1117,7 @@ class HrishikeshVideoPlayer:
             eof = self.player.get_prop("eof-reached")
             use_ms = getattr(self, "show_ms", False)
             if pos is not None and dur is not None and dur > 0:
+            if pos is not None and dur is not None and dur > 0:
                 cur_str = format_time(pos, show_ms=use_ms)
                 tot_str = format_time(dur, show_ms=use_ms)
                 self.lbl_cur.config(text=cur_str)
@@ -1141,6 +1125,7 @@ class HrishikeshVideoPlayer:
                 self.mpc_time_var.set(f"{cur_str} / {tot_str}")
                 if not self.is_seeking:
                     self.seek_var.set((pos / dur) * 100.0)
+                    self._draw_seek_bar()
             if eof and not self.is_paused and self.loop_mode != "one":
                 if self.current_index + 1 < len(self.playlist):
                     self.next_track()
