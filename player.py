@@ -305,6 +305,7 @@ class MpvIpcController:
                 os.remove(self.ipc_path)
             except Exception:
                 pass
+
 class HrishikeshVideoPlayer:
     def __init__(self, root, initial_files=None):
         self.root = root
@@ -729,22 +730,22 @@ class HrishikeshVideoPlayer:
             self.btn_sub.config(text="ðŸ’¬ Off", bg="#e2e8f0", fg="#111827")
 
     def _scan_folder_videos(self, folder):
-        found = []
+        all_files = []
         for dp, _, fns in os.walk(folder):
-            mp4_stems = {
-                os.path.splitext(fn)[0].lower()
-                for fn in fns
-                if fn.lower().endswith(".mp4")
-            }
             for fn in sorted(fns):
-                low = fn.lower()
-                if not low.endswith(VIDEO_EXTS):
-                    continue
-                stem = os.path.splitext(fn)[0].lower()
-                if low.endswith((".265", ".h265")) and stem in mp4_stems:
-                    continue
-                found.append(os.path.join(dp, fn))
-        return found
+                if fn.lower().endswith(VIDEO_EXTS):
+                    all_files.append(os.path.join(dp, fn))
+        if not all_files:
+            return []
+
+        exts = [os.path.splitext(p)[1].lower() for p in all_files]
+        if ".mp4" in exts:
+            chosen_ext = ".mp4"
+        else:
+            chosen_ext = max(set(exts), key=exts.count)
+
+        return [p for p in all_files if p.lower().endswith(chosen_ext)]
+
 
     def _load_single_file_with_folder(self, filepath):
         filepath = os.path.abspath(filepath)
