@@ -499,17 +499,17 @@ class HrishikeshVideoPlayer:
         self.btn_play = tk.Button(b_row, text="â–¶ Play", width=8, bg="#0078d7", fg="#ffffff", activebackground="#005a9e", activeforeground="#ffffff", font=("Segoe UI", 9, "bold"), relief="flat", pady=4, command=self.toggle_play)
         self.btn_play.pack(side="left", padx=(0, 5))
 
-        tk.Button(b_row, text="â®", **btn_style, command=self.prev_track).pack(side="left", padx=2)
-        tk.Button(b_row, text="â®", **btn_style, command=self.prev_track).pack(side="left", padx=2)
+        tk.Button(b_row, text="\u23ee", **btn_style, command=self.prev_track).pack(side="left", padx=2)
+        tk.Button(b_row, text="\u23ee", **btn_style, command=self.prev_track).pack(side="left", padx=2)
         tk.Button(b_row, text="âª -5s", **btn_style, command=lambda: self.seek_relative(-5)).pack(side="left", padx=2)
-        tk.Button(b_row, text="â¹ Stop", **btn_style, command=self.stop_playback).pack(side="left", padx=2)
+        tk.Button(b_row, text="\u23f9 Stop", **btn_style, command=self.stop_playback).pack(side="left", padx=2)
         tk.Button(b_row, text="+5s â©", **btn_style, command=lambda: self.seek_relative(5)).pack(side="left", padx=2)
         tk.Button(b_row, text="â­", **btn_style, command=self.next_track).pack(side="left", padx=2)
 
         tk.Button(b_row, text="Step â­|", **btn_style, command=self.frame_step).pack(side="left", padx=(6, 2))
         tk.Button(b_row, text="ðŸ“· Snap", **btn_style, command=self.take_snapshot).pack(side="left", padx=2)
 
-        self.btn_rec = tk.Button(b_row, text="âº Rec", font=("Segoe UI", 9, "bold"), bg="#fee2e2", fg="#dc2626", relief="flat", padx=8, pady=4, bd=0, command=self.toggle_record)
+        self.btn_rec = tk.Button(b_row, text="\u23fa Rec", font=("Segoe UI", 9, "bold"), bg="#fee2e2", fg="#dc2626", relief="flat", padx=8, pady=4, bd=0, command=self.toggle_record)
         self.btn_rec.pack(side="left", padx=2)
 
         self.btn_loop = tk.Button(b_row, text="ðŸ” Off", **btn_style, command=self.toggle_loop)
@@ -806,7 +806,7 @@ class HrishikeshVideoPlayer:
         self.player.set_prop("speed", self.current_speed)
         self.is_paused = False
         self.sub_visible = True
-        self.btn_play.config(text="â¸ Pause", bg="#d97706")
+        self.btn_play.config(text="\u23f8 Pause", bg="#d97706")
         self.root.title(f"{os.path.basename(filepath)} â€” Hrishikesh Video player")
         self.status_var.set(f"Playing [{idx + 1}/{len(self.playlist)}]: {filepath}")
         self.root.after(400, self._refresh_sub_button)
@@ -822,7 +822,7 @@ class HrishikeshVideoPlayer:
             return
         self.is_paused = not self.is_paused
         self.player.set_prop("pause", self.is_paused)
-        self.btn_play.config(text="â–¶ Play" if self.is_paused else "â¸ Pause", bg="#0078d7" if self.is_paused else "#d97706")
+        self.btn_play.config(text="â–¶ Play" if self.is_paused else "\u23f8 Pause", bg="#0078d7" if self.is_paused else "#d97706")
 
     def stop_playback(self):
         if self.is_recording:
@@ -1056,13 +1056,13 @@ class HrishikeshVideoPlayer:
             ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
             self.rec_output_path = os.path.join(get_videos_dir(), f"recording_{ts}.mkv").replace("\\", "/")
             self.is_recording = True
-            self.btn_rec.config(text="â¹ Stop Rec", bg="#dc2626", fg="#ffffff")
+            self.btn_rec.config(text="\u23f9 Stop Rec", bg="#dc2626", fg="#ffffff")
             self.status_var.set(f"Recording started at {format_time(self.rec_start_pos)}...")
 
     def _stop_recording(self):
         end_pos = self.player.get_prop("time-pos")
         self.is_recording = False
-        self.btn_rec.config(text="âº Rec", bg="#fee2e2", fg="#dc2626")
+        self.btn_rec.config(text="\u23fa Rec", bg="#fee2e2", fg="#dc2626")
         if self.rec_output_path and end_pos is not None and float(end_pos) > getattr(self, "rec_start_pos", 0.0):
             res = self.player.command("dump-cache", self.rec_start_pos, float(end_pos), self.rec_output_path)
             if res.get("error") == "success":
