@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 import json
 import time
@@ -196,7 +196,7 @@ class MpvIpcController:
             "--screenshot-format=jpg",
             "--screenshot-jpeg-quality=95",
             "--osd-align-x=right",
-            "--osd-align-y=top",
+            "--osd-align-y=top","--osd-font-size=60",
         ]
         cflags = 0x08000000 if os.name == "nt" else 0
         self.proc = subprocess.Popen(
@@ -343,7 +343,7 @@ class HrishikeshVideoPlayer:
         self.rec_output_path = ""
         self.loop_mode = "off"
         self.sub_visible = True
-        self.status_var = tk.StringVar(value="Ready â€” Drop videos or press Ctrl+O")
+        self.status_var = tk.StringVar(value="Ready \u2014 Drop videos or press Ctrl+O")
         self.mpc_time_var = tk.StringVar(value="00:00 / 00:00")
 
         self._build_menu()
@@ -496,37 +496,37 @@ class HrishikeshVideoPlayer:
 
         btn_style = dict(font=("Segoe UI", 9, "bold"), bg="#e2e8f0", fg="#111827", activebackground="#cbd5e1", activeforeground="#000000", relief="flat", padx=8, pady=4, bd=0)
 
-        self.btn_play = tk.Button(b_row, text="â–¶ Play", width=8, bg="#0078d7", fg="#ffffff", activebackground="#005a9e", activeforeground="#ffffff", font=("Segoe UI", 9, "bold"), relief="flat", pady=4, command=self.toggle_play)
+        self.btn_play = tk.Button(b_row, text="\u25b6 Play", width=8, bg="#0078d7", fg="#ffffff", activebackground="#005a9e", activeforeground="#ffffff", font=("Segoe UI", 9, "bold"), relief="flat", pady=4, command=self.toggle_play)
         self.btn_play.pack(side="left", padx=(0, 5))
 
         tk.Button(b_row, text="\u23ee", **btn_style, command=self.prev_track).pack(side="left", padx=2)
         tk.Button(b_row, text="\u23ee", **btn_style, command=self.prev_track).pack(side="left", padx=2)
-        tk.Button(b_row, text="âª -5s", **btn_style, command=lambda: self.seek_relative(-5)).pack(side="left", padx=2)
+        tk.Button(b_row, text=" -5s", **btn_style, command=lambda: self.seek_relative(-5)).pack(side="left", padx=2)
         tk.Button(b_row, text="\u23f9 Stop", **btn_style, command=self.stop_playback).pack(side="left", padx=2)
-        tk.Button(b_row, text="+5s â©", **btn_style, command=lambda: self.seek_relative(5)).pack(side="left", padx=2)
-        tk.Button(b_row, text="â­", **btn_style, command=self.next_track).pack(side="left", padx=2)
+        tk.Button(b_row, text="+5s ", **btn_style, command=lambda: self.seek_relative(5)).pack(side="left", padx=2)
+        tk.Button(b_row, text="", **btn_style, command=self.next_track).pack(side="left", padx=2)
 
-        tk.Button(b_row, text="Step â­|", **btn_style, command=self.frame_step).pack(side="left", padx=(6, 2))
-        tk.Button(b_row, text="ðŸ“· Snap", **btn_style, command=self.take_snapshot).pack(side="left", padx=2)
+        tk.Button(b_row, text="Step |", **btn_style, command=self.frame_step).pack(side="left", padx=(6, 2))
+        tk.Button(b_row, text="\U0001f4f7 Snap", **btn_style, command=self.take_snapshot).pack(side="left", padx=2)
 
         self.btn_rec = tk.Button(b_row, text="\u23fa Rec", font=("Segoe UI", 9, "bold"), bg="#fee2e2", fg="#dc2626", relief="flat", padx=8, pady=4, bd=0, command=self.toggle_record)
         self.btn_rec.pack(side="left", padx=2)
 
-        self.btn_loop = tk.Button(b_row, text="ðŸ” Off", **btn_style, command=self.toggle_loop)
+        self.btn_loop = tk.Button(b_row, text=" Off", **btn_style, command=self.toggle_loop)
         self.btn_loop.pack(side="left", padx=2)
 
-        self.btn_sub = tk.Button(b_row, text="ðŸ’¬ Sub", **btn_style, command=self.cycle_subtitle)
+        self.btn_sub = tk.Button(b_row, text="\U0001f4ac Sub", **btn_style, command=self.cycle_subtitle)
         self.btn_sub.pack(side="left", padx=2)
 
         spd_frame = tk.Frame(b_row, bg="#f0f0f0")
         spd_frame.pack(side="left", padx=(8, 0))
-        tk.Button(spd_frame, text="âž–", **btn_style, command=lambda: self.step_speed(-1)).pack(side="left", padx=1)
+        tk.Button(spd_frame, text="\u2796", **btn_style, command=lambda: self.step_speed(-1)).pack(side="left", padx=1)
         self.btn_speed_lbl = tk.Button(spd_frame, text="1.0x", font=("Segoe UI", 9, "bold"), bg="#0078d7", fg="#ffffff", relief="flat", padx=8, pady=4, command=lambda: self.set_speed(1.0))
         self.btn_speed_lbl.pack(side="left", padx=2)
-        tk.Button(spd_frame, text="âž•", **btn_style, command=lambda: self.step_speed(1)).pack(side="left", padx=1)
+        tk.Button(spd_frame, text="\u2795", **btn_style, command=lambda: self.step_speed(1)).pack(side="left", padx=1)
 
-        tk.Button(b_row, text="â›¶ Full", **btn_style, command=self.toggle_fullscreen).pack(side="right", padx=(4, 0))
-        tk.Button(b_row, text="â˜° List", **btn_style, command=self.toggle_playlist).pack(side="right", padx=2)
+        tk.Button(b_row, text="\u26f6 Full", **btn_style, command=self.toggle_fullscreen).pack(side="right", padx=(4, 0))
+        tk.Button(b_row, text="\u2630 List", **btn_style, command=self.toggle_playlist).pack(side="right", padx=2)
 
         self.vol_var = tk.IntVar(value=100)
 
@@ -725,9 +725,9 @@ class HrishikeshVideoPlayer:
     def _refresh_sub_button(self):
         sid = self.player.get_prop("sid")
         if sid and sid != "no" and self.sub_visible:
-            self.btn_sub.config(text=f"ðŸ’¬ #{sid}", bg="#0078d7", fg="#ffffff")
+            self.btn_sub.config(text=f"\U0001f4ac #{sid}", bg="#0078d7", fg="#ffffff")
         else:
-            self.btn_sub.config(text="ðŸ’¬ Off", bg="#e2e8f0", fg="#111827")
+            self.btn_sub.config(text="\U0001f4ac Off", bg="#e2e8f0", fg="#111827")
 
     def _scan_folder_videos(self, folder):
         all_files = []
@@ -807,7 +807,7 @@ class HrishikeshVideoPlayer:
         self.is_paused = False
         self.sub_visible = True
         self.btn_play.config(text="\u23f8 Pause", bg="#d97706")
-        self.root.title(f"{os.path.basename(filepath)} â€” Hrishikesh Video player")
+        self.root.title(f"{os.path.basename(filepath)} \u2014 Hrishikesh Video player")
         self.status_var.set(f"Playing [{idx + 1}/{len(self.playlist)}]: {filepath}")
         self.root.after(400, self._refresh_sub_button)
 
@@ -822,15 +822,15 @@ class HrishikeshVideoPlayer:
             return
         self.is_paused = not self.is_paused
         self.player.set_prop("pause", self.is_paused)
-        self.btn_play.config(text="â–¶ Play" if self.is_paused else "\u23f8 Pause", bg="#0078d7" if self.is_paused else "#d97706")
+        self.btn_play.config(text="\u25b6 Play" if self.is_paused else "\u23f8 Pause", bg="#0078d7" if self.is_paused else "#d97706")
 
     def stop_playback(self):
         if self.is_recording:
             self._stop_recording()
         self.player.command("stop")
         self.is_paused = False
-        self.btn_play.config(text="â–¶ Play", bg="#0078d7")
-        self.btn_sub.config(text="ðŸ’¬ Sub", bg="#e2e8f0", fg="#111827")
+        self.btn_play.config(text="\u25b6 Play", bg="#0078d7")
+        self.btn_sub.config(text="\U0001f4ac Sub", bg="#e2e8f0", fg="#111827")
         self.seek_var.set(0.0)
         self._draw_seek_bar()
         self.lbl_cur.config(text="00:00.000")
@@ -851,12 +851,12 @@ class HrishikeshVideoPlayer:
     def frame_step(self):
         self.player.command("frame-step")
         self.is_paused = True
-        self.btn_play.config(text="â–¶ Play", bg="#0078d7")
+        self.btn_play.config(text="\u25b6 Play", bg="#0078d7")
 
     def frame_back_step(self):
         self.player.command("frame-back-step")
         self.is_paused = True
-        self.btn_play.config(text="â–¶ Play", bg="#0078d7")
+        self.btn_play.config(text="\u25b6 Play", bg="#0078d7")
 
     def step_speed(self, direction):
         cur = min(SPEED_STEPS, key=lambda x: abs(x - self.current_speed))
@@ -1075,13 +1075,13 @@ class HrishikeshVideoPlayer:
         self.loop_mode = modes[(modes.index(self.loop_mode) + 1) % len(modes)]
         if self.loop_mode == "off":
             self.player.set_prop("loop-file", "no")
-            self.btn_loop.config(text="ðŸ” Off", bg="#e2e8f0", fg="#111827")
+            self.btn_loop.config(text=" Off", bg="#e2e8f0", fg="#111827")
         elif self.loop_mode == "one":
             self.player.set_prop("loop-file", "inf")
-            self.btn_loop.config(text="ðŸ”‚ One", bg="#0078d7", fg="#ffffff")
+            self.btn_loop.config(text="\U0001f502 One", bg="#0078d7", fg="#ffffff")
         else:
             self.player.set_prop("loop-file", "no")
-            self.btn_loop.config(text="ðŸ” All", bg="#16a34a", fg="#ffffff")
+            self.btn_loop.config(text=" All", bg="#16a34a", fg="#ffffff")
 
     def toggle_milliseconds(self):
         self.show_ms = not getattr(self, "show_ms", False)
