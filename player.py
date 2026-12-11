@@ -494,6 +494,8 @@ class HrishikeshVideoPlayer:
         self.seek_slider.pack(side="left", fill="x", expand=True, padx=8)
         self.seek_slider.bind("<ButtonPress-1>", self._on_seek_press)
         self.seek_slider.bind("<ButtonRelease-1>", self._on_seek_release)
+        self.seek_slider.bind("<B1-Motion>", self._on_seek_drag)
+
         self.seek_slider.bind("<Motion>", self._on_seek_hover)
         self.seek_slider.bind("<Leave>", self._hide_seek_tooltip)
 
@@ -873,13 +875,31 @@ class HrishikeshVideoPlayer:
 
     def _on_seek_press(self, event):
         self.is_seeking = True
+        w = max(1, self.seek_slider.winfo_width())
+        ratio = max(0.0, min(1.0, event.x / w))
+        self.seek_var.set(ratio * 100.0)
+        dur = self.player.get_prop("duration")
+        if dur and dur > 0:
+            self.player.command("seek", ratio * dur, "absolute+exact")
+        return "break"
+
+    def _on_seek_drag(self, event):
+        w = max(1, self.seek_slider.winfo_width())
+        ratio = max(0.0, min(1.0, event.x / w))
+        self.seek_var.set(ratio * 100.0)
+        self._on_seek_hover(event)
+        return "break"
 
     def _on_seek_release(self, event):
         self.is_seeking = False
+        w = max(1, self.seek_slider.winfo_width())
+        ratio = max(0.0, min(1.0, event.x / w))
+        self.seek_var.set(ratio * 100.0)
         dur = self.player.get_prop("duration")
         if dur and dur > 0:
-            target_sec = (self.seek_var.get() / 100.0) * dur
-            self.player.command("seek", target_sec, "absolute+exact")
+            self.player.command("seek", ratio * dur, "absolute+exact")
+        self.is_seeking = False
+        return "break"
 
     def _on_seek_hover(self, event):
         dur = self.player.get_prop("duration")
