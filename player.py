@@ -892,7 +892,6 @@ class HrishikeshVideoPlayer:
         self._drag_start = (event.x, event.y)
 
     def _on_pan_move(self, event):
-    def _on_pan_move(self, event):
         if self._drag_start and self.zoom_level > 0:
             dx = (event.x - self._drag_start[0]) / max(1, self.video_frame.winfo_width())
             dy = (event.y - self._drag_start[1]) / max(1, self.video_frame.winfo_height())
