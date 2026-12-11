@@ -634,7 +634,7 @@ class HrishikeshVideoPlayer:
             paths.append(buf)
         self._ingest_dropped_paths(paths)
 
-        def _ingest_dropped_paths(self, paths):
+    def _ingest_dropped_paths(self, paths):
         videos = []
         subs = []
         for p in paths:
