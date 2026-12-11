@@ -316,6 +316,77 @@ class HrishikeshVideoPlayer:
         self.root.configure(bg="#121417")
 
         self._set_app_icon()
+                if not os.path.exists(MPV_EXE) and shutil.which(MPV_EXE) is None:
+            messagebox.showerror(
+                "MPV Engine Missing",
+                f"Could not find mpv executable ({MPV_EXE}).\n\nLinux Mint fix: sudo apt install mpv",
+            )
+            self.root.destroy()
+            return
+
+        self.playlist = []
+        self.current_folder = None
+        self.current_index = -1
+        self.is_fullscreen = False
+        self._fs_ui_shown = False
+        self.is_seeking = False
+        self.playlist_visible = False
+        self.seek_tip = None
+        self.zoom_level = 0.0
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        self._drag_start = None
+        self.current_speed = 1.0
+        self.is_paused = False
+        self.is_muted = False
+        self.is_recording = False
+        self.rec_output_path = ""
+        self.loop_mode = "off"
+        self.sub_visible = True
+        self.status_var = tk.StringVar(value="Ready — Drop videos or press Ctrl+O")
+        self.mpc_time_var = tk.StringVar(value="00:00 / 00:00")
+
+        self._build_menu()
+        self._build_ui()
+        self._init_mpv()
+        self._bind_shortcuts()
+        self._setup_drag_and_drop()
+
+        if initial_files:
+            if len(initial_files) == 1:
+                self._load_single_file_with_folder(initial_files[0])
+            else:
+                self.current_folder = None
+                self.add_to_playlist(initial_files, auto_play=True)
+
+        self._poll_status()
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _find_asset(self, filename):
+        meipass = getattr(sys, "_MEIPASS", None)
+        here = os.path.dirname(os.path.abspath(__file__))
+        for p in (
+            os.path.join(meipass, filename) if meipass else "",
+            os.path.join(here, filename),
+            os.path.expanduser(f"~/Desktop/{filename}"),
+        ):
+            if p and os.path.exists(p):
+                return p
+        return None
+
+    def _set_app_icon(self):
+        try:
+            ico_path = self._find_asset("app.ico")
+            if ico_path and os.name == "nt":
+                self.root.iconbitmap(ico_path)
+                return
+            logo_path = self._find_asset("logo.png")
+            if logo_path and HAS_PIL:
+                self._icon_img = ImageTk.PhotoImage(Image.open(logo_path))
+                self.root.iconphoto(True, self._icon_img)
+        except Exception:
+            pass
+
     def _build_menu(self):
         self.menubar = tk.Menu(self.root, bg="#1e2228", fg="#f3f4f6", activebackground="#2563eb", activeforeground="#ffffff")
 
