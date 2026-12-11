@@ -25,7 +25,7 @@ except ImportError:
 
 VIDEO_EXTS = (".mp4", ".265", ".h265", ".asf", ".mkv", ".avi", ".mov", ".ts", ".m4v", ".webm")
 SUB_EXTS = (".srt", ".ass", ".ssa", ".vtt", ".sub")
-SPEED_STEPS = [0.25, 0.5, 0.75, 1.0,2.0, 3.0, 4.0, 4.25, 4.5, 5.0, 6.0, 8.0, 16.0]
+SPEED_STEPS = [0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 4.25, 4.5, 5.0, 6.0, 8.0, 16.0]
 
 
 def _find_mpv_exe():
@@ -185,12 +185,10 @@ class MpvIpcController:
             "--demuxer-max-back-bytes=500M",
             "--vo=gpu,direct3d,x11,sdl",
             "--input-vo-keyboard=no",
+            "--input-cursor=yes",
             "--hr-seek=yes",
             "--hr-seek-framedrop=no",
             "--demuxer-lavf-o=analyzeduration=10000000,probesize=10000000",
-            "--vo=gpu,direct3d,x11,sdl",
-            "--input-vo-keyboard=no",
-            "--input-cursor=yes",
             "--hwdec=no",
             "--vd-lavc-show-all=yes",
             "--sub-auto=fuzzy",
@@ -199,7 +197,6 @@ class MpvIpcController:
             "--screenshot-jpeg-quality=95",
             "--osd-align-x=right",
             "--osd-align-y=top",
-
         ]
         cflags = 0x08000000 if os.name == "nt" else 0
         self.proc = subprocess.Popen(
@@ -319,87 +316,17 @@ class HrishikeshVideoPlayer:
         self.root.configure(bg="#121417")
 
         self._set_app_icon()
-
-        if not os.path.exists(MPV_EXE) and shutil.which(MPV_EXE) is None:
-            messagebox.showerror(
-                "MPV Engine Missing",
-                f"Could not find mpv executable ({MPV_EXE}).\n\nLinux Mint fix: sudo apt install mpv",
-            )
-            self.root.destroy()
-            return
-
-        self.playlist = []
-        self.current_folder = None
-        self.current_index = -1
-        self.is_fullscreen = False
-        self.is_seeking = False
-        self.playlist_visible = False
-        self.zoom_level = 0.0
-        self.pan_x = 0.0
-        self.pan_y = 0.0
-        self._drag_start = None
-        self.current_speed = 1.0
-        self.is_paused = False
-        self.is_muted = False
-        self.is_recording = False
-        self.rec_output_path = ""
-        self.loop_mode = "off"
-        self.sub_visible = True
-        self.status_var = tk.StringVar(value="Ready — Drop videos or press Ctrl+O")
-        self.mpc_time_var = tk.StringVar(value="00:00 / 00:00")
-
-        self._build_menu()
-        self._build_ui()
-        self._init_mpv()
-        self._bind_shortcuts()
-        self._setup_drag_and_drop()
-
-        if initial_files:
-            if len(initial_files) == 1:
-                self._load_single_file_with_folder(initial_files[0])
-            else:
-                self.current_folder = None
-                self.add_to_playlist(initial_files, auto_play=True)
-
-        self._poll_status()
-        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
-
-    def _find_asset(self, filename):
-        meipass = getattr(sys, "_MEIPASS", None)
-        here = os.path.dirname(os.path.abspath(__file__))
-        for p in (
-            os.path.join(meipass, filename) if meipass else "",
-            os.path.join(here, filename),
-            os.path.expanduser(f"~/Desktop/{filename}"),
-        ):
-            if p and os.path.exists(p):
-                return p
-        return None
-
-    def _set_app_icon(self):
-        try:
-            ico_path = self._find_asset("app.ico")
-            if ico_path and os.name == "nt":
-                self.root.iconbitmap(ico_path)
-                return
-            logo_path = self._find_asset("logo.png")
-            if logo_path and HAS_PIL:
-                self._icon_img = ImageTk.PhotoImage(Image.open(logo_path))
-                self.root.iconphoto(True, self._icon_img)
-        except Exception:
-            pass
-
     def _build_menu(self):
-        menubar = tk.Menu(self.root, bg="#1e2228", fg="#f3f4f6", activebackground="#2563eb", activeforeground="#ffffff")
+        self.menubar = tk.Menu(self.root, bg="#1e2228", fg="#f3f4f6", activebackground="#2563eb", activeforeground="#ffffff")
 
-        media_menu = tk.Menu(menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
+        media_menu = tk.Menu(self.menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
         media_menu.add_command(label="Open File(s)...          Ctrl+O", command=self.open_files)
         media_menu.add_command(label="Open Folder...           Ctrl+F", command=self.open_folder)
         media_menu.add_separator()
         media_menu.add_command(label="Quit                     Ctrl+Q", command=self._on_close)
-        menubar.add_cascade(label="Media", menu=media_menu)
+        self.menubar.add_cascade(label="Media", menu=media_menu)
 
-        play_menu = tk.Menu(menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
+        play_menu = tk.Menu(self.menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
         play_menu.add_command(label="Play / Pause             Space", command=self.toggle_play)
         play_menu.add_command(label="Stop                     X", command=self.stop_playback)
         play_menu.add_command(label="Previous                 P", command=self.prev_track)
@@ -413,9 +340,9 @@ class HrishikeshVideoPlayer:
         play_menu.add_command(label="Speed Faster             +", command=lambda: self.step_speed(1))
         play_menu.add_command(label="Speed Slower             -", command=lambda: self.step_speed(-1))
         play_menu.add_command(label="Normal Speed (1.0x)      1", command=lambda: self.set_speed(1.0))
-        menubar.add_cascade(label="Playback", menu=play_menu)
+        self.menubar.add_cascade(label="Playback", menu=play_menu)
 
-        video_menu = tk.Menu(menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
+        video_menu = tk.Menu(self.menubar, tearoff=0, bg="#1e2228", fg="#f3f4f6")
         video_menu.add_command(label="Fullscreen               F", command=self.toggle_fullscreen)
         video_menu.add_command(label="Take Snapshot (.jpeg)    S", command=self.take_snapshot)
         video_menu.add_command(label="Record Video (.mp4)      C", command=self.toggle_record)
@@ -425,13 +352,12 @@ class HrishikeshVideoPlayer:
         video_menu.add_command(label="Toggle Subtitles         V", command=self.toggle_subtitle_visibility)
         video_menu.add_separator()
         video_menu.add_command(label="Reset Zoom & Pan         R", command=self.reset_zoom)
-        # video_menu.add_command(label="Toggle Playlist          L", command=self.toggle_playlist)
         video_menu.add_command(label="Toggle Playlist          L / Ctrl+P", command=self.toggle_playlist)
         video_menu.add_command(label="Toggle Loop              O", command=self.toggle_loop)
         video_menu.add_command(label="Toggle Milliseconds      T", command=self.toggle_milliseconds)
-        menubar.add_cascade(label="Video", menu=video_menu)
+        self.menubar.add_cascade(label="Video", menu=video_menu)
 
-        self.root.config(menu=menubar)
+        self.root.config(menu=self.menubar)
 
     def _build_ui(self):
         self.body = tk.Frame(self.root, bg="#000000")
@@ -441,7 +367,7 @@ class HrishikeshVideoPlayer:
         self.video_frame.pack(side="left", fill="both", expand=True)
 
         self.sidebar = tk.Frame(self.body, bg="#181b20", width=290)
-       # self.sidebar.pack(side="right", fill="y")
+        # self.sidebar.pack(side="right", fill="y")
         self.sidebar.pack_propagate(False)
 
         sb_hdr = tk.Frame(self.sidebar, bg="#20242b", padx=10, pady=8)
@@ -492,12 +418,14 @@ class HrishikeshVideoPlayer:
 
         self.lbl_cur = tk.Label(t_row, text="00:00", font=("Consolas", 9, "bold"), bg="#181b20", fg="#e5e7eb", width=11)
         self.lbl_cur.pack(side="left")
-        
+
         self.seek_var = tk.DoubleVar(value=0.0)
         self.seek_slider = tk.Scale(t_row, from_=0.0, to=100.0, resolution=0.001, orient="horizontal", variable=self.seek_var, showvalue=False, bg="#181b20", fg="#3b82f6", troughcolor="#374151", activebackground="#60a5fa", highlightthickness=0, bd=0, sliderrelief="flat")
         self.seek_slider.pack(side="left", fill="x", expand=True, padx=8)
         self.seek_slider.bind("<ButtonPress-1>", self._on_seek_press)
         self.seek_slider.bind("<ButtonRelease-1>", self._on_seek_release)
+        self.seek_slider.bind("<Motion>", self._on_seek_hover)
+        self.seek_slider.bind("<Leave>", self._hide_seek_tooltip)
 
         self.lbl_tot = tk.Label(t_row, text="00:00.000", font=("Consolas", 9, "bold"), bg="#181b20", fg="#9ca3af", width=11)
         self.lbl_tot.pack(side="right")
@@ -539,6 +467,28 @@ class HrishikeshVideoPlayer:
         tk.Button(b_row, text="☰ List", **btn_style, command=self.toggle_playlist).pack(side="right", padx=2)
 
         self.vol_var = tk.IntVar(value=100)
+        self.vol_slider = tk.Scale(
+            b_row,
+            from_=0,
+            to=100,
+            orient="horizontal",
+            variable=self.vol_var,
+            showvalue=False,
+            width=10,
+            length=75,
+            bg="#181b20",
+            fg="#3b82f6",
+            troughcolor="#374151",
+            activebackground="#60a5fa",
+            highlightthickness=0,
+            bd=0,
+            sliderrelief="flat",
+            command=self._on_volume_change,
+        )
+        self.vol_slider.pack(side="right", padx=(2, 6))
+
+        self.btn_mute = tk.Button(b_row, text="🔊", **btn_style, command=self.toggle_mute)
+        self.btn_mute.pack(side="right", padx=(6, 0))
 
     def _init_mpv(self):
         self.video_frame.update_idletasks()
@@ -547,25 +497,7 @@ class HrishikeshVideoPlayer:
         self.player.command("keybind", "MBTN_LEFT_DBL", "cycle fullscreen")
         self.player.command("keybind", "MBTN_RIGHT", "set video-zoom 0; set video-pan-x 0; set video-pan-y 0")
 
-        # Track whether mouse cursor is inside the video area
-        self._mouse_over_video = False
-        self.video_frame.bind("<Enter>", lambda e: setattr(self, "_mouse_over_video", True))
-        self.video_frame.bind("<Leave>", lambda e: setattr(self, "_mouse_over_video", False))
-
-        # Global wheel bindings that trigger whenever cursor is over the video area (fixes Linux X11)
-        self.root.bind_all("<Button-4>", lambda e: self._adjust_zoom(0.15) if self._mouse_over_video else None)
-        self.root.bind_all("<Button-5>", lambda e: self._adjust_zoom(-0.15) if self._mouse_over_video else None)
-        self.root.bind_all("<MouseWheel>", lambda e: self._on_mouse_wheel(e) if self._mouse_over_video else None)
-
         self.video_frame.bind("<Double-Button-1>", lambda e: self.toggle_fullscreen())
-        self.video_frame.bind("<ButtonPress-1>", self._on_pan_start)
-        self.video_frame.bind("<B1-Motion>", self._on_pan_move)
-        self.video_frame.bind("<Button-3>", lambda e: self.reset_zoom())
-
-        self.video_frame.bind("<Double-Button-1>", lambda e: self.toggle_fullscreen())
-        self.video_frame.bind("<MouseWheel>", self._on_mouse_wheel)
-        self.video_frame.bind("<Button-4>", lambda e: self._adjust_zoom(0.15))
-        self.video_frame.bind("<Button-5>", lambda e: self._adjust_zoom(-0.15))
         self.video_frame.bind("<ButtonPress-1>", self._on_pan_start)
         self.video_frame.bind("<B1-Motion>", self._on_pan_move)
         self.video_frame.bind("<Button-3>", lambda e: self.reset_zoom())
@@ -673,6 +605,8 @@ class HrishikeshVideoPlayer:
             else:
                 self.current_folder = None
                 self.add_to_playlist(videos, auto_play=(self.current_index == -1))
+        for sub_path in subs:
+            self._apply_subtitle_file(sub_path)
 
     def open_files(self):
         paths = pick_files_native()
@@ -681,9 +615,9 @@ class HrishikeshVideoPlayer:
         if len(paths) == 1:
             self._load_single_file_with_folder(paths[0])
         else:
-          self.current_folder = None
-          self.add_to_playlist(paths, auto_play=(self.current_index == -1))
-            
+            self.current_folder = None
+            self.add_to_playlist(paths, auto_play=(self.current_index == -1))
+
     def open_folder(self):
         folder = pick_folder_native()
         if not folder:
@@ -696,6 +630,7 @@ class HrishikeshVideoPlayer:
         if not found:
             messagebox.showinfo("No Videos Found", "No video files found in that folder.")
             return
+        self.current_folder = None
         self.add_to_playlist(found, auto_play=(self.current_index == -1))
 
     def goto_time_dialog(self):
@@ -761,7 +696,7 @@ class HrishikeshVideoPlayer:
             self.btn_sub.config(text=f"💬 #{sid}", bg="#2563eb", fg="#ffffff")
         else:
             self.btn_sub.config(text="💬 Off", bg="#272b33", fg="#f3f4f6")
-    
+
     def _load_single_file_with_folder(self, filepath):
         filepath = os.path.abspath(filepath)
         folder = os.path.dirname(filepath)
@@ -898,6 +833,43 @@ class HrishikeshVideoPlayer:
             target_sec = (self.seek_var.get() / 100.0) * dur
             self.player.command("seek", target_sec, "absolute+exact")
 
+    def _on_seek_hover(self, event):
+        dur = self.player.get_prop("duration")
+        if not dur or dur <= 0:
+            return
+        w = max(1, self.seek_slider.winfo_width())
+        ratio = max(0.0, min(1.0, event.x / w))
+        hover_sec = ratio * dur
+        txt = format_time(hover_sec, show_ms=getattr(self, "show_ms", False))
+
+        if self.seek_tip is None or not self.seek_tip.winfo_exists():
+            self.seek_tip = tk.Toplevel(self.root)
+            self.seek_tip.wm_overrideredirect(True)
+            self.seek_tip.attributes("-topmost", True)
+            self._seek_tip_lbl = tk.Label(
+                self.seek_tip,
+                text=txt,
+                font=("Consolas", 9, "bold"),
+                bg="#1e293b",
+                fg="#f8fafc",
+                padx=6,
+                pady=2,
+                relief="solid",
+                bd=1,
+            )
+            self._seek_tip_lbl.pack()
+        else:
+            self._seek_tip_lbl.config(text=txt)
+
+        x = event.x_root - 28
+        y = self.seek_slider.winfo_rooty() - 28
+        self.seek_tip.wm_geometry(f"+{x}+{y}")
+
+    def _hide_seek_tooltip(self, event=None):
+        if self.seek_tip is not None and self.seek_tip.winfo_exists():
+            self.seek_tip.destroy()
+            self.seek_tip = None
+
     def _on_volume_change(self, val):
         self.player.set_prop("volume", int(float(val)))
 
@@ -913,7 +885,7 @@ class HrishikeshVideoPlayer:
     def _adjust_zoom(self, delta):
         cur = self.player.get_prop("video-zoom")
         if cur is not None:
-           self.zoom_level = float(cur)
+            self.zoom_level = float(cur)
         self.zoom_level = max(0.0, min(2.5, self.zoom_level + delta))
         self.player.set_prop("video-zoom", self.zoom_level)
 
@@ -942,12 +914,30 @@ class HrishikeshVideoPlayer:
         self.is_fullscreen = not self.is_fullscreen
         self.root.attributes("-fullscreen", self.is_fullscreen)
         self.player.set_prop("fullscreen", self.is_fullscreen)
+        if self.is_fullscreen:
+            self.root.config(menu="")
+            if self.playlist_visible:
+                self.sidebar.pack_forget()
+            self.controls.pack_forget()
+            self.status_bar.pack_forget()
+            self._fs_ui_shown = False
+        else:
+            self._restore_normal_ui()
 
     def exit_fullscreen(self):
         if self.is_fullscreen:
             self.is_fullscreen = False
             self.root.attributes("-fullscreen", False)
             self.player.set_prop("fullscreen", False)
+            self._restore_normal_ui()
+
+    def _restore_normal_ui(self):
+        self.root.config(menu=self.menubar)
+        self.status_bar.pack(fill="x", side="bottom")
+        self.controls.pack(fill="x", side="bottom")
+        if self.playlist_visible:
+            self.sidebar.pack(side="right", fill="y")
+        self._fs_ui_shown = False
 
     def toggle_playlist(self):
         if self.playlist_visible:
@@ -1004,7 +994,8 @@ class HrishikeshVideoPlayer:
         else:
             self.player.set_prop("loop-file", "no")
             self.btn_loop.config(text="🔁 All", bg="#16a34a", fg="#ffffff")
-    def toggle_milliseconds(self):                                   
+
+    def toggle_milliseconds(self):
         self.show_ms = not getattr(self, "show_ms", False)
         pos = self.player.get_prop("time-pos")
         dur = self.player.get_prop("duration")
@@ -1014,15 +1005,26 @@ class HrishikeshVideoPlayer:
         self.lbl_tot.config(text=tot_str)
         self.mpc_time_var.set(f"{cur_str} / {tot_str}")
 
-
-
     def _poll_status(self):
         try:
-            
             mpv_fs = self.player.get_prop("fullscreen")
             if mpv_fs is not None and bool(mpv_fs) != self.is_fullscreen:
                 self.toggle_fullscreen()
-            
+
+            if self.is_fullscreen:
+                _, py = self.root.winfo_pointerxy()
+                sh = self.root.winfo_screenheight()
+                near_bottom = py >= (sh - 85)
+                if near_bottom and not getattr(self, "_fs_ui_shown", False):
+                    self.status_bar.pack(fill="x", side="bottom")
+                    self.controls.pack(fill="x", side="bottom")
+                    self._fs_ui_shown = True
+                elif not near_bottom and getattr(self, "_fs_ui_shown", False):
+                    self._hide_seek_tooltip()
+                    self.controls.pack_forget()
+                    self.status_bar.pack_forget()
+                    self._fs_ui_shown = False
+
             pos = self.player.get_prop("time-pos")
             dur = self.player.get_prop("duration")
             eof = self.player.get_prop("eof-reached")
@@ -1061,3 +1063,4 @@ if __name__ == "__main__":
         import traceback
         with open("player_error.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
+
