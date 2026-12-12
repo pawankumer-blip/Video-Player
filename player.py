@@ -183,7 +183,7 @@ class MpvIpcController:
             "--cache=yes",
             "--demuxer-max-bytes=500M",
             "--demuxer-max-back-bytes=500M",
-            "--vo=gpu,direct3d,x11,sdl",
+            "--vo=gpu,direct3d,x11,sdl","--keepaspect=yes","--panscan=0.0",
             "--input-vo-keyboard=no",
             "--input-cursor=yes",
             "--hr-seek=yes",
@@ -422,7 +422,7 @@ class HrishikeshVideoPlayer:
         video_menu.add_command(label="Cycle Subtitle Track     J", command=self.cycle_subtitle)
         video_menu.add_command(label="Toggle Subtitles         V", command=self.toggle_subtitle_visibility)
         video_menu.add_separator()
-        video_menu.add_command(label="Reset Zoom & Pan         R", command=self.reset_zoom)
+        video_menu.add_command(label="Fit to Window            R", command=self.reset_zoom)
         video_menu.add_command(label="Toggle Loop              O", command=self.toggle_loop)
         video_menu.add_command(label="Toggle Milliseconds      T", command=self.toggle_milliseconds)
         self.menubar.add_cascade(label="Video", menu=video_menu)
@@ -804,6 +804,7 @@ class HrishikeshVideoPlayer:
         self.player.command("loadfile", filepath, "replace")
         self.player.set_prop("pause", False)
         self.player.set_prop("speed", self.current_speed)
+        self.reset_zoom()
         self.is_paused = False
         self.sub_visible = True
         self.btn_play.config(text="\u23f8 Pause", bg="#d97706")
