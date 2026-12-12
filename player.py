@@ -183,7 +183,7 @@ class MpvIpcController:
             "--cache=yes",
             "--demuxer-max-bytes=500M",
             "--demuxer-max-back-bytes=500M",
-            "--vo=gpu,direct3d,x11,sdl","--keepaspect=yes","--panscan=0.0",
+            "--vo=gpu,direct3d,x11,sdl","--keepaspect=yes","--panscan=0.0","--keepaspect=yes","--panscan=0.0",
             "--input-vo-keyboard=no",
             "--input-cursor=yes",
             "--hr-seek=yes",
@@ -805,6 +805,7 @@ class HrishikeshVideoPlayer:
         self.player.set_prop("pause", False)
         self.player.set_prop("speed", self.current_speed)
         self.reset_zoom()
+        self.reset_zoom()
         self.is_paused = False
         self.sub_visible = True
         self.btn_play.config(text="\u23f8 Pause", bg="#d97706")
@@ -998,6 +999,7 @@ class HrishikeshVideoPlayer:
         self.player.set_prop("video-zoom", 0.0)
         self.player.set_prop("video-pan-x", 0.0)
         self.player.set_prop("video-pan-y", 0.0)
+        self.player.set_prop("panscan", 0.0)
 
     def toggle_fullscreen(self):
         self.is_fullscreen = not self.is_fullscreen
