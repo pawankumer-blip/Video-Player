@@ -503,14 +503,13 @@ class HrishikeshVideoPlayer:
         self.btn_play = tk.Button(b_row, text="\u25b6 Play", width=8, bg="#0078d7", fg="#ffffff", activebackground="#005a9e", activeforeground="#ffffff", font=("Segoe UI", 9, "bold"), relief="flat", pady=4, command=self.toggle_play)
         self.btn_play.pack(side="left", padx=(0, 5))
 
-        tk.Button(b_row, text="\u23ee", **btn_style, command=self.prev_track).pack(side="left", padx=2)
-        tk.Button(b_row, text="\u23ee", **btn_style, command=self.prev_track).pack(side="left", padx=2)
-        tk.Button(b_row, text="\u23ea -5s", **btn_style, command=lambda: self.seek_relative(-5)).pack(side="left", padx=2)
+        tk.Button(b_row, text="|<", **btn_style, command=self.prev_track).pack(side="left", padx=2)
+        tk.Button(b_row, text="<< -5s", **btn_style, command=lambda: self.seek_relative(-5)).pack(side="left", padx=2)
         tk.Button(b_row, text="\u23f9 Stop", **btn_style, command=self.stop_playback).pack(side="left", padx=2)
-        tk.Button(b_row, text="+5s \u23e9", **btn_style, command=lambda: self.seek_relative(5)).pack(side="left", padx=2)
-        tk.Button(b_row, text="\u23ed", **btn_style, command=self.next_track).pack(side="left", padx=2)
+        tk.Button(b_row, text="+5s >>", **btn_style, command=lambda: self.seek_relative(5)).pack(side="left", padx=2)
+        tk.Button(b_row, text=">|", **btn_style, command=self.next_track).pack(side="left", padx=2)
 
-        tk.Button(b_row, text="Step \u23ed|", **btn_style, command=self.frame_step).pack(side="left", padx=(6, 2))
+        tk.Button(b_row, text="Step >||", **btn_style, command=self.frame_step).pack(side="left", padx=(6, 2))
         tk.Button(b_row, text="\U0001f4f7 Snap", **btn_style, command=self.take_snapshot).pack(side="left", padx=2)
 
         self.btn_rec = tk.Button(b_row, text="\u23fa Rec", font=("Segoe UI", 9, "bold"), bg="#fee2e2", fg="#dc2626", relief="flat", padx=8, pady=4, bd=0, command=self.toggle_record)
