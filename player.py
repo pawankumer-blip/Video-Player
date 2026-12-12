@@ -311,6 +311,10 @@ class HrishikeshVideoPlayer:
         self.root = root
         self.root.title("Hrishikesh Video player")
         self.root.geometry("1140x690")
+        try:
+            self.root.state("zoomed") if os.name == "nt" else self.root.attributes("-zoomed", True)
+        except Exception:
+            pass
         self.root.minsize(860, 540)
         self.root.configure(bg="#121417")
 
@@ -501,7 +505,7 @@ class HrishikeshVideoPlayer:
 
         tk.Button(b_row, text="\u23ee", **btn_style, command=self.prev_track).pack(side="left", padx=2)
         tk.Button(b_row, text="\u23ee", **btn_style, command=self.prev_track).pack(side="left", padx=2)
-        tk.Button(b_row, text=" -5s", **btn_style, command=lambda: self.seek_relative(-5)).pack(side="left", padx=2)
+        tk.Button(b_row, text="\u23ea -5s", **btn_style, command=lambda: self.seek_relative(-5)).pack(side="left", padx=2)
         tk.Button(b_row, text="\u23f9 Stop", **btn_style, command=self.stop_playback).pack(side="left", padx=2)
         tk.Button(b_row, text="+5s \u23e9", **btn_style, command=lambda: self.seek_relative(5)).pack(side="left", padx=2)
         tk.Button(b_row, text="\u23ed", **btn_style, command=self.next_track).pack(side="left", padx=2)
