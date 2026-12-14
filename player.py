@@ -183,7 +183,7 @@ class MpvIpcController:
             "--cache=yes",
             "--demuxer-max-bytes=500M",
             "--demuxer-max-back-bytes=500M",
-            "--vo=gpu,direct3d,x11,sdl","--keepaspect=yes","--panscan=0.0","--keepaspect=yes","--panscan=0.0",
+            "--vo=gpu,direct3d,x11,sdl",
             "--input-vo-keyboard=no",
             "--input-cursor=yes",
             "--hr-seek=yes",
@@ -339,6 +339,8 @@ class HrishikeshVideoPlayer:
         self.zoom_level = 0.0
         self.pan_x = 0.0
         self.pan_y = 0.0
+        self.interactive_zoom_enabled = True
+        self.zoom_pip = None
         self._drag_start = None
         self.current_speed = 1.0
         self.is_paused = False
@@ -426,7 +428,10 @@ class HrishikeshVideoPlayer:
         video_menu.add_command(label="Cycle Subtitle Track     J", command=self.cycle_subtitle)
         video_menu.add_command(label="Toggle Subtitles         V", command=self.toggle_subtitle_visibility)
         video_menu.add_separator()
-        video_menu.add_command(label="Fit to Window            R", command=self.reset_zoom)
+        video_menu.add_command(label="Zoom In                  Ctrl++", command=lambda: self._adjust_zoom(0.25))
+        video_menu.add_command(label="Zoom Out                 Ctrl+-", command=lambda: self._adjust_zoom(-0.25))
+        video_menu.add_command(label="Interactive Zoom         Z", command=self.toggle_interactive_zoom)
+        video_menu.add_command(label="Reset Zoom (1.0x)        R", command=self.reset_zoom)
         video_menu.add_command(label="Toggle Loop              O", command=self.toggle_loop)
         video_menu.add_command(label="Toggle Milliseconds      T", command=self.toggle_milliseconds)
         self.menubar.add_cascade(label="Video", menu=video_menu)
@@ -808,7 +813,6 @@ class HrishikeshVideoPlayer:
         self.player.set_prop("pause", False)
         self.player.set_prop("speed", self.current_speed)
         self.reset_zoom()
-        self.reset_zoom()
         self.is_paused = False
         self.sub_visible = True
         self.btn_play.config(text="\u23f8 Pause", bg="#d97706")
@@ -972,28 +976,86 @@ class HrishikeshVideoPlayer:
         self.is_muted = not self.is_muted
         self.player.set_prop("mute", self.is_muted)
 
+    def toggle_interactive_zoom(self):
+        self.interactive_zoom_enabled = not self.interactive_zoom_enabled
+        if self.interactive_zoom_enabled and self.zoom_level <= 0.05:
+            self._adjust_zoom(1.0)
+        else:
+            self._update_zoom_pip()
+        self.show_osd(f"Interactive Zoom: {'ON' if self.interactive_zoom_enabled else 'OFF'}")
+
+    def _on_pip_drag(self, event):
+        if self.zoom_level <= 0.01:
+            return
+        w, h = 172.0, 106.0
+        scale = 2.0 ** self.zoom_level
+        max_pan = max(0.05, 0.5 * (1.0 - 1.0 / scale))
+        nx = max(0.0, min(1.0, event.x / w))
+        ny = max(0.0, min(1.0, event.y / h))
+        self.pan_x = max(-max_pan, min(max_pan, (0.5 - nx) * 2.0 * max_pan))
+        self.pan_y = max(-max_pan, min(max_pan, (0.5 - ny) * 2.0 * max_pan))
+        self.player.set_prop("video-pan-x", self.pan_x)
+        self.player.set_prop("video-pan-y", self.pan_y)
+        self._update_zoom_pip()
+
+    def _update_zoom_pip(self):
+        if self.zoom_pip is None:
+            return
+        if not self.interactive_zoom_enabled or self.zoom_level <= 0.02:
+            self.zoom_pip.place_forget()
+            return
+        vx = self.video_frame.winfo_x() + 14
+        vy = self.video_frame.winfo_y() + 14
+        self.zoom_pip.place(x=vx, y=vy)
+        self.zoom_pip.lift()
+        self.zoom_pip.delete("all")
+        w, h = 172.0, 106.0
+        scale = 2.0 ** self.zoom_level
+        self.zoom_pip.create_line(w / 2, 0, w / 2, h, fill="#2b3340", dash=(2, 2))
+        self.zoom_pip.create_line(0, h / 2, w, h / 2, fill="#2b3340", dash=(2, 2))
+        box_w = max(16.0, w / scale)
+        box_h = max(12.0, h / scale)
+        max_pan = max(0.001, 0.5 * (1.0 - 1.0 / scale))
+        norm_x = 0.5 - (self.pan_x / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
+        norm_y = 0.5 - (self.pan_y / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
+        cx = max(box_w / 2, min(w - box_w / 2, norm_x * w))
+        cy = max(box_h / 2, min(h - box_h / 2, norm_y * h))
+        self.zoom_pip.create_rectangle(cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2, outline="#ffffff", width=2)
+        self.zoom_pip.create_rectangle(2, 2, 54, 19, fill="#0078d7", outline="")
+        self.zoom_pip.create_text(28, 10, text=f"{scale:.1f}x", fill="#ffffff", font=("Segoe UI", 8, "bold"))
+        self.zoom_pip.create_text(w / 2, h - 8, text="Drag box | R: Reset", fill="#cbd5e1", font=("Segoe UI", 7))
+
     def _on_mouse_wheel(self, event):
-        self._adjust_zoom(0.15 if event.delta > 0 else -0.15)
+        delta = event.delta if hasattr(event, "delta") and event.delta != 0 else (120 if getattr(event, "num", 0) == 4 else -120)
+        self._adjust_zoom(0.20 if delta > 0 else -0.20)
 
     def _adjust_zoom(self, delta):
-        cur = self.player.get_prop("video-zoom")
-        if cur is not None:
-            self.zoom_level = float(cur)
-        self.zoom_level = max(0.0, min(2.5, self.zoom_level + delta))
+        self.zoom_level = max(0.0, min(3.0, self.zoom_level + delta))
+        if self.zoom_level > 0.0:
+            self.interactive_zoom_enabled = True
         self.player.set_prop("video-zoom", self.zoom_level)
+        if self.zoom_level == 0.0:
+            self.pan_x = 0.0
+            self.pan_y = 0.0
+            self.player.set_prop("video-pan-x", 0.0)
+            self.player.set_prop("video-pan-y", 0.0)
+        self._update_zoom_pip()
+        self.show_osd(f"Zoom: {2 ** self.zoom_level:.1f}x")
 
     def _on_pan_start(self, event):
-        self._drag_start = (event.x, event.y)
+        self._pan_start = (event.x, event.y)
 
-    def _on_pan_move(self, event):
-        if self._drag_start and self.zoom_level > 0:
-            dx = (event.x - self._drag_start[0]) / max(1, self.video_frame.winfo_width())
-            dy = (event.y - self._drag_start[1]) / max(1, self.video_frame.winfo_height())
-            self._drag_start = (event.x, event.y)
-            self.pan_x = max(-1.0, min(1.0, self.pan_x + dx))
-            self.pan_y = max(-1.0, min(1.0, self.pan_y + dy))
-            self.player.set_prop("video-pan-x", self.pan_x)
-            self.player.set_prop("video-pan-y", self.pan_y)
+    def _on_pan_drag(self, event):
+        if self.zoom_level <= 0.0:
+            return
+        dx = (event.x - self._pan_start[0]) / max(1, self.video_frame.winfo_width())
+        dy = (event.y - self._pan_start[1]) / max(1, self.video_frame.winfo_height())
+        self._pan_start = (event.x, event.y)
+        self.pan_x = max(-1.0, min(1.0, self.pan_x + dx))
+        self.pan_y = max(-1.0, min(1.0, self.pan_y + dy))
+        self.player.set_prop("video-pan-x", self.pan_x)
+        self.player.set_prop("video-pan-y", self.pan_y)
+        self._update_zoom_pip()
 
     def reset_zoom(self):
         self.zoom_level = 0.0
@@ -1002,8 +1064,8 @@ class HrishikeshVideoPlayer:
         self.player.set_prop("video-zoom", 0.0)
         self.player.set_prop("video-pan-x", 0.0)
         self.player.set_prop("video-pan-y", 0.0)
-        self.player.set_prop("panscan", 0.0)
-
+        self._update_zoom_pip()
+        self.show_osd("Zoom Reset (1.0x)")
     def toggle_fullscreen(self):
         self.is_fullscreen = not self.is_fullscreen
         self.root.attributes("-fullscreen", self.is_fullscreen)
