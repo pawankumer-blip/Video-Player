@@ -435,6 +435,12 @@ class HrishikeshVideoPlayer:
         video_menu.add_command(label="Toggle Milliseconds      T", command=self.toggle_milliseconds)
         self.menubar.add_cascade(label="Video", menu=video_menu)
 
+        help_menu = tk.Menu(self.menubar, tearoff=0, bg="#ffffff", fg="#1f2937", activebackground="#0078d7", activeforeground="#ffffff")
+        help_menu.add_command(label="Keyboard & Mouse Shortcuts   F1", command=self.show_shortcuts_help)
+        help_menu.add_separator()
+        help_menu.add_command(label="About Hrishikesh Video Player", command=self.show_about_dialog)
+        self.menubar.add_cascade(label="Help", menu=help_menu)
+
         self.root.config(menu=self.menubar)
 
     def _build_ui(self):
@@ -601,6 +607,7 @@ class HrishikeshVideoPlayer:
         self.root.bind("<Control-f>", lambda e: self.open_folder())
         self.root.bind("<Control-g>", lambda e: self.goto_time_dialog())
         self.root.bind("<Control-t>", lambda e: self.load_subtitle())
+        self.root.bind("<F1>", lambda e: self.show_shortcuts_help())
         self.root.bind("<Control-q>", lambda e: self._on_close())
 
     def _setup_drag_and_drop(self):
@@ -1281,6 +1288,97 @@ class HrishikeshVideoPlayer:
         except Exception:
             pass
         self.root.after(50, self._poll_status)
+
+    def show_shortcuts_help(self):
+        win = tk.Toplevel(self.root)
+        win.title("Hrishikesh Video Player — Quick Shortcut Guide")
+        win.configure(bg="#f8fafc")
+        win.resizable(False, False)
+        win.transient(self.root)
+
+        hdr = tk.Frame(win, bg="#0078d7", padx=18, pady=12)
+        hdr.pack(fill="x")
+        tk.Label(hdr, text="Hrishikesh Video Player", font=("Segoe UI", 14, "bold"), bg="#0078d7", fg="#ffffff").pack(anchor="w")
+        tk.Label(hdr, text="Quick Keyboard & Mouse Shortcut Guide (Windows & Linux Mint)", font=("Segoe UI", 9), bg="#0078d7", fg="#e0f2fe").pack(anchor="w")
+
+        body = tk.Frame(win, bg="#f8fafc", padx=16, pady=12)
+        body.pack(fill="both", expand=True)
+
+        left_col = tk.Frame(body, bg="#f8fafc")
+        left_col.pack(side="left", fill="both", expand=True, padx=(0, 12))
+        right_col = tk.Frame(body, bg="#f8fafc")
+        right_col.pack(side="left", fill="both", expand=True, padx=(12, 0))
+
+        sections_left = [
+            ("PLAYBACK & NAVIGATION", [
+                ("Play / Pause", "Space"),
+                ("Stop Playback", "X"),
+                ("Skip -5s / +5s", "Left / Right"),
+                ("Fine Step -1s / +1s", "Shift+Left / Right"),
+                ("Step Forward 1 Frame", "E"),
+                ("Step Backward 1 Frame", "D"),
+                ("Go To Exact Time (ms)", "Ctrl+G / Click Time"),
+                ("Previous / Next Video", "P / N"),
+            ]),
+            ("SPEED & AUDIO", [
+                ("Increase Speed (to 16x)", "+ / ="),
+                ("Decrease Speed (to 0.25x)", "-"),
+                ("Normal Speed (1.0x)", "1"),
+                ("Toggle Milliseconds", "T"),
+                ("Mute / Unmute", "M"),
+            ]),
+        ]
+
+        sections_right = [
+            ("VIEW, ZOOM & FULLSCREEN", [
+                ("Fullscreen (Auto-Hide)", "F / Double-Click"),
+                ("Exit Fullscreen", "Esc"),
+                ("Zoom In / Out", "Mouse Wheel"),
+                ("Interactive Zoom Mini-Map", "Z"),
+                ("Jump / Pan in Mini-Map", "Click / Drag Box"),
+                ("Pan Main Video", "Left-Drag"),
+                ("Reset Zoom & Pan", "R / Right-Click"),
+                ("Show / Hide Playlist", "L / Ctrl+P"),
+            ]),
+            ("FILES, SNAPSHOTS & CLIPS", [
+                ("Take Snapshot (.jpg)", "S"),
+                ("Start / Stop Recording", "C"),
+                ("Open File(s)", "Ctrl+O / Drop"),
+                ("Open Folder", "Ctrl+F"),
+                ("Load / Cycle / Toggle Sub", "Ctrl+T / J / V"),
+                ("Loop (Off / One / All)", "O"),
+                ("Help / Shortcut Guide", "F1"),
+                ("Quit Player", "Ctrl+Q"),
+            ]),
+        ]
+
+        def render_col(parent, sections):
+            for title, rows in sections:
+                tk.Label(parent, text=title, font=("Segoe UI", 9, "bold"), bg="#f8fafc", fg="#0078d7").pack(anchor="w", pady=(6, 3))
+                tk.Frame(parent, bg="#cbd5e1", height=1).pack(fill="x", pady=(0, 4))
+                for label, key in rows:
+                    row = tk.Frame(parent, bg="#f8fafc")
+                    row.pack(fill="x", pady=2)
+                    tk.Label(row, text=label, font=("Segoe UI", 9), bg="#f8fafc", fg="#1f2937").pack(side="left")
+                    tk.Label(row, text=key, font=("Consolas", 8, "bold"), bg="#e2e8f0", fg="#0f172a", padx=6, pady=1).pack(side="right")
+
+        render_col(left_col, sections_left)
+        render_col(right_col, sections_right)
+
+        footer = tk.Frame(win, bg="#e2e8f0", padx=16, pady=8)
+        footer.pack(fill="x")
+        tk.Label(footer, text="Snapshots: Pictures -> Hrishikesh Snapshots   |   Recordings: Videos -> Hrishikesh_Recordings", font=("Segoe UI", 8), bg="#e2e8f0", fg="#475569").pack(side="left")
+        tk.Button(footer, text="Close", font=("Segoe UI", 9, "bold"), bg="#0078d7", fg="#ffffff", relief="flat", padx=14, pady=3, command=win.destroy).pack(side="right")
+        win.bind("<Escape>", lambda e: win.destroy())
+
+    def show_about_dialog(self):
+        messagebox.showinfo(
+            "About Hrishikesh Video Player",
+            "Hrishikesh Video Player\n\n"
+            "Built for high-speed traffic survey & intersection video review on Windows and Linux Mint.\n\n"
+            "Features: 0.25x–16x speed, frame-by-frame stepping, VLC-style Interactive Zoom mini-map, lossless clip recording, and instant snapshots.",
+            parent=self.root,
+        )
 
     def _on_close(self):
         if self.is_recording:
