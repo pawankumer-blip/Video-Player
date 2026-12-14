@@ -1008,7 +1008,7 @@ class HrishikeshVideoPlayer:
         win.attributes("-topmost", True)
         # Clean 288x162 full-frame overview + 14px vertical zoom slider bar = 302x162
         c = tk.Canvas(
-            win, width=302, height=162,
+            win, width=400, height=216,
             bg="#14181f", highlightthickness=2, highlightbackground="#ffffff", cursor="fleur"
         )
         c.pack()
@@ -1035,14 +1035,14 @@ class HrishikeshVideoPlayer:
             if os.path.exists(tmp_png):
                 raw_img = tk.PhotoImage(file=tmp_png)
                 iw = max(1, raw_img.width())
-                sub = max(1, round(iw / 288.0))
+                sub = max(1, round(iw / 384.0))
                 self._pip_photo = raw_img.subsample(sub, sub)
         except Exception:
             pass
 
     def _on_pip_click_or_drag(self, event):
-        if event.x >= 288:
-            ratio = 1.0 - max(0.0, min(1.0, event.y / 162.0))
+        if event.x >= 384:
+            ratio = 1.0 - max(0.0, min(1.0, event.y / 216.0))
             self.zoom_level = round(ratio * 3.0, 2)
             self.player.set_prop("video-zoom", self.zoom_level)
             if self.zoom_level <= 0.02:
@@ -1053,7 +1053,7 @@ class HrishikeshVideoPlayer:
 
         if self.zoom_level <= 0.01:
             return
-        w, h = 288.0, 162.0
+        w, h = 384.0, 216.0
         scale = 2.0 ** self.zoom_level
         max_pan = max(0.05, 0.5 * (1.0 - 1.0 / scale))
         nx = max(0.0, min(1.0, event.x / w))
@@ -1075,13 +1075,13 @@ class HrishikeshVideoPlayer:
         self.video_frame.update_idletasks()
         vx = self.video_frame.winfo_rootx() + 10
         vy = self.video_frame.winfo_rooty() + 10
-        self._zoom_pip_win.wm_geometry(f"302x162+{vx}+{vy}")
+        self._zoom_pip_win.wm_geometry(f"400x216+{vx}+{vy}")
         self._zoom_pip_win.deiconify()
         self._zoom_pip_win.lift()
 
         c = self.zoom_pip
         c.delete("all")
-        w, h = 288.0, 162.0
+        w, h = 384.0, 216.0
         scale = 2.0 ** self.zoom_level
 
         if getattr(self, "_pip_photo", None) is not None:
@@ -1097,11 +1097,11 @@ class HrishikeshVideoPlayer:
         norm_y = 0.5 - (self.pan_y / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
         cx = max(box_w / 2, min(w - box_w / 2, norm_x * w))
         cy = max(box_h / 2, min(h - box_h / 2, norm_y * h))
-        c.create_rectangle(cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2, outline="#ffffff", width=2)
+        c.create_rectangle(cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2, outline="#ffffff", width=3)
 
-        c.create_rectangle(288, 0, 302, 162, fill="#1e293b", outline="#475569")
-        fill_y = 162.0 * (1.0 - min(1.0, self.zoom_level / 3.0))
-        c.create_rectangle(290, fill_y, 300, 162, fill="#0078d7", outline="")
+        c.create_rectangle(384, 0, 400, 216, fill="#1e293b", outline="#475569")
+        fill_y = 216.0 * (1.0 - min(1.0, self.zoom_level / 3.0))
+        c.create_rectangle(386, fill_y, 398, 216, fill="#0078d7", outline="")
         c.create_rectangle(2, 2, 48, 19, fill="#0078d7", outline="")
         c.create_text(25, 10, text=f"{scale:.1f}x", fill="#ffffff", font=("Segoe UI", 8, "bold"))
 
@@ -1392,6 +1392,7 @@ if __name__ == "__main__":
         import traceback
         with open("player_error.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
+
 
 
 
