@@ -336,6 +336,7 @@ class HrishikeshVideoPlayer:
         self.pan_x = 0.0
         self.pan_y = 0.0
         self.interactive_zoom_enabled = True
+        self.zoom_presets = {}
         self.zoom_pip = None
         self._drag_start = None
         self.current_speed = 1.0
@@ -573,6 +574,9 @@ class HrishikeshVideoPlayer:
         self.root.bind("<J>", lambda e: self.cycle_subtitle())
         self.root.bind("<v>", lambda e: self.toggle_subtitle_visibility())
         self.root.bind("<V>", lambda e: self.toggle_subtitle_visibility())
+        for idx, fk in enumerate(("F1", "F2", "F3", "F4"), start=1):
+            self.root.bind(f"<Shift-{fk}>", lambda e, n=idx: self.save_zoom_preset(n))
+            self.root.bind(f"<{fk}>", lambda e, n=idx: self.load_zoom_preset(n))
         self.root.bind("<r>", lambda e: self.reset_zoom())
         self.root.bind("<R>", lambda e: self.reset_zoom())
         self.root.bind("<m>", lambda e: self.toggle_mute())
@@ -1056,6 +1060,23 @@ class HrishikeshVideoPlayer:
         self.player.set_prop("video-pan-x", self.pan_x)
         self.player.set_prop("video-pan-y", self.pan_y)
         self._update_zoom_pip()
+
+    def save_zoom_preset(self, slot):
+        self.zoom_presets[slot] = (self.zoom_level, self.pan_x, self.pan_y)
+        self.player.command("show-text", f"Saved Approach F{slot} ({2 ** self.zoom_level:.1f}x)", 1500)
+
+    def load_zoom_preset(self, slot):
+        if slot not in self.zoom_presets:
+            self.player.command("show-text", f"Approach F{slot} empty (Zoom & press Shift+F{slot} to save)", 1800)
+            return
+        self.zoom_level, self.pan_x, self.pan_y = self.zoom_presets[slot]
+        if self.zoom_level > 0.0:
+            self.interactive_zoom_enabled = True
+        self.player.set_prop("video-zoom", self.zoom_level)
+        self.player.set_prop("video-pan-x", self.pan_x)
+        self.player.set_prop("video-pan-y", self.pan_y)
+        self._update_zoom_pip()
+        self.player.command("show-text", f"Approach F{slot} ({2 ** self.zoom_level:.1f}x)", 1200)
 
     def reset_zoom(self):
         self.zoom_level = 0.0
