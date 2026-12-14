@@ -313,6 +313,10 @@ class HrishikeshVideoPlayer:
         self.root = root
         self.root.title("Hrishikesh Video player")
         self.root.geometry("1140x690")
+        try:
+            self.root.state("zoomed") if os.name == "nt" else self.root.attributes("-zoomed", True)
+        except Exception:
+            pass
         self.root.minsize(860, 540)
         self.root.configure(bg="#121417")
 
@@ -430,11 +434,7 @@ class HrishikeshVideoPlayer:
         video_menu.add_separator()
         video_menu.add_command(label="Zoom In                  Ctrl++", command=lambda: self._adjust_zoom(0.25))
         video_menu.add_command(label="Zoom Out                 Ctrl+-", command=lambda: self._adjust_zoom(-0.25))
-        self.always_fit_var = tk.BooleanVar(value=True)
-        video_menu.add_checkbutton(label="Always Fit Window", variable=self.always_fit_var, command=self.reset_zoom)
-        video_menu.add_separator()
-        video_menu.add_command(label="Interactive Zoom         Z", command=self.toggle_interactive_zoom)
-        video_menu.add_command(label="Reset Zoom (1.0x)        R", command=self.reset_zoom)
+        video_menu.add_command(label="Fit to Window            R", command=self.reset_zoom)
         video_menu.add_command(label="Toggle Loop              O", command=self.toggle_loop)
         video_menu.add_command(label="Toggle Milliseconds      T", command=self.toggle_milliseconds)
         self.menubar.add_cascade(label="Video", menu=video_menu)
@@ -558,6 +558,10 @@ class HrishikeshVideoPlayer:
         self.video_frame.bind("<ButtonPress-1>", self._on_pan_start)
         self.video_frame.bind("<B1-Motion>", self._on_pan_drag)
         self.video_frame.bind("<Button-3>", lambda e: self.reset_zoom())
+        self.video_frame.bind("<MouseWheel>", self._on_mouse_wheel)
+        self.video_frame.bind("<Button-4>", self._on_mouse_wheel)
+        self.video_frame.bind("<Button-5>", self._on_mouse_wheel)
+        self.root.bind("<MouseWheel>", self._on_mouse_wheel)
 
     def _bind_shortcuts(self):
         self.root.bind("<space>", lambda e: self.toggle_play())
@@ -986,198 +990,42 @@ class HrishikeshVideoPlayer:
         self.is_muted = not self.is_muted
         self.player.set_prop("mute", self.is_muted)
 
-    def toggle_interactive_zoom(self):
-        self.interactive_zoom_enabled = not self.interactive_zoom_enabled
-        if self.interactive_zoom_enabled:
-            if getattr(self, "box_zoom_scale", 1.0) <= 1.05:
-                self.box_zoom_scale = 3.0  # Default 3.0x zoom inside top-left box
-            if not hasattr(self, "box_cx"):
-                self.box_cx, self.box_cy = 0.52, 0.32  # Default focus on upper-center distant intersection
-        else:
-            self.box_zoom_scale = 1.0
-        # Keep main video Always Fit Window
-        self.player.set_prop("video-zoom", 0.0)
-        self.player.set_prop("video-pan-x", 0.0)
-        self.player.set_prop("video-pan-y", 0.0)
-        self._update_zoom_pip()
-        self.player.command("show-text", f"Interactive Zoom Box: {'ON' if self.interactive_zoom_enabled else 'OFF'}", 1400)
-
-    def _ensure_zoom_pip(self):
-        if getattr(self, "_zoom_pip_win", None) is not None and self._zoom_pip_win.winfo_exists():
-            return
-        win = tk.Toplevel(self.root)
-        win.wm_overrideredirect(True)
-        win.attributes("-topmost", True)
-        # 288x162 zoomed region view + 14px zoom bar on right + 38px native 1:1 timestamp strip = 302x200
-        c = tk.Canvas(
-            win, width=302, height=200,
-            bg="#14181f", highlightthickness=2, highlightbackground="#ffffff", cursor="fleur"
-        )
-        c.pack()
-        c.bind("<ButtonPress-1>", self._on_pip_press)
-        c.bind("<B1-Motion>", self._on_pip_drag)
-        c.bind("<Button-3>", lambda e: self.reset_zoom())
-        self._zoom_pip_win = win
-        self.zoom_pip = c
-        self._pip_photo = None
-        self._clock_photo = None
-        self._clock_corner = getattr(self, "_clock_corner", "TR")
-        self._last_pip_snap = 0.0
-
-    def _on_pip_press(self, event):
-        # Bottom strip (y >= 162): click right side to cycle camera clock corner (TR -> TL -> BL -> BR)
-        if event.y >= 162:
-            corners = ["TR", "TL", "BL", "BR"]
-            cur = getattr(self, "_clock_corner", "TR")
-            self._clock_corner = corners[(corners.index(cur) + 1) % len(corners)]
-            self._last_pip_snap = 0.0
-            self._update_zoom_pip()
-            return
-
-        # Right-side vertical zoom slider bar (x >= 288)
-        if event.x >= 288:
-            ratio = 1.0 - max(0.0, min(1.0, event.y / 162.0))
-            self.box_zoom_scale = round(1.5 + ratio * 6.5, 1)  # 1.5x to 8.0x inside box
-            self._last_pip_snap = 0.0
-            self._update_zoom_pip()
-            return
-
-        self._pip_drag_start = (event.x, event.y)
-
-    def _on_pip_drag(self, event):
-        if event.x >= 288:
-            ratio = 1.0 - max(0.0, min(1.0, event.y / 162.0))
-            self.box_zoom_scale = round(1.5 + ratio * 6.5, 1)
-            self._last_pip_snap = 0.0
-            self._update_zoom_pip()
-            return
-        if not hasattr(self, "_pip_drag_start"):
-            self._pip_drag_start = (event.x, event.y)
-            return
-        scale = getattr(self, "box_zoom_scale", 3.0)
-        dx = (event.x - self._pip_drag_start[0]) / (288.0 * scale)
-        dy = (event.y - self._pip_drag_start[1]) / (162.0 * scale)
-        self._pip_drag_start = (event.x, event.y)
-        self.box_cx = max(0.05, min(0.95, getattr(self, "box_cx", 0.52) - dx))
-        self.box_cy = max(0.05, min(0.95, getattr(self, "box_cy", 0.32) - dy))
-        self._last_pip_snap = 0.0
-        self._update_zoom_pip()
-
-    def _refresh_pip_background(self):
-        if self.current_index < 0:
-            return
-        now = time.time()
-        if now - getattr(self, "_last_pip_snap", 0.0) < 0.25:
-            return
-        self._last_pip_snap = now
-        try:
-            import tempfile
-            tmp_png = os.path.join(tempfile.gettempdir(), f"hrishi_vlc_box_{os.getpid()}.png")
-            self.player.command("screenshot-to-file", tmp_png.replace("\\", "/"), "video")
-            if os.path.exists(tmp_png):
-                raw_img = tk.PhotoImage(file=tmp_png)
-                iw = max(1, raw_img.width())
-                ih = max(1, raw_img.height())
-                scale = getattr(self, "box_zoom_scale", 3.0)
-
-                # Crop zoomed region around (box_cx, box_cy) and fit into 288x162 box
-                crop_w = max(40, int(iw / scale))
-                crop_h = max(24, int(ih / scale))
-                cx_px = int(getattr(self, "box_cx", 0.52) * iw)
-                cy_px = int(getattr(self, "box_cy", 0.32) * ih)
-                x1 = max(0, min(iw - crop_w, cx_px - crop_w // 2))
-                y1 = max(0, min(ih - crop_h, cy_px - crop_h // 2))
-
-                cropped = tk.PhotoImage()
-                cropped.tk.call(cropped, "copy", raw_img, "-from", x1, y1, x1 + crop_w, y1 + crop_h, "-to", 0, 0)
-                if crop_w < 288:
-                    zx = max(1, round(288.0 / crop_w))
-                    zy = max(1, round(162.0 / crop_h))
-                    self._pip_photo = cropped.zoom(zx, zy)
-                else:
-                    sx = max(1, round(crop_w / 288.0))
-                    sy = max(1, round(crop_h / 162.0))
-                    self._pip_photo = cropped.subsample(sx, sy)
-
-                # 1:1 native burned-in camera timestamp cutout
-                cw = min(240, iw)
-                ch = min(36, ih)
-                corner = getattr(self, "_clock_corner", "TR")
-                if corner == "TR":
-                    tx1, ty1 = max(0, iw - cw), 0
-                elif corner == "TL":
-                    tx1, ty1 = 0, 0
-                elif corner == "BR":
-                    tx1, ty1 = max(0, iw - cw), max(0, ih - ch)
-                else:
-                    tx1, ty1 = 0, max(0, ih - ch)
-                clock_img = tk.PhotoImage()
-                clock_img.tk.call(clock_img, "copy", raw_img, "-from", tx1, ty1, tx1 + cw, ty1 + ch, "-to", 0, 0)
-                self._clock_photo = clock_img
-        except Exception:
-            pass
-
-    def _update_zoom_pip(self):
-        if not getattr(self, "interactive_zoom_enabled", False) or getattr(self, "box_zoom_scale", 1.0) <= 1.05 or self.root.state() == "iconic":
-            if getattr(self, "_zoom_pip_win", None) is not None and self._zoom_pip_win.winfo_exists():
-                self._zoom_pip_win.withdraw()
-            return
-
-        self._ensure_zoom_pip()
-        self._refresh_pip_background()
-        self.video_frame.update_idletasks()
-        vx = self.video_frame.winfo_rootx() + 10
-        vy = self.video_frame.winfo_rooty() + 10
-        self._zoom_pip_win.wm_geometry(f"302x200+{vx}+{vy}")
-        self._zoom_pip_win.deiconify()
-        self._zoom_pip_win.lift()
-
-        c = self.zoom_pip
-        c.delete("all")
-        scale = getattr(self, "box_zoom_scale", 3.0)
-
-        if getattr(self, "_pip_photo", None) is not None:
-            c.create_image(144, 81, anchor="center", image=self._pip_photo)
-
-        # Vertical zoom slider bar on right edge (1.5x to 8.0x)
-        c.create_rectangle(288, 0, 302, 162, fill="#1e293b", outline="#475569")
-        ratio = max(0.0, min(1.0, (scale - 1.5) / 6.5))
-        fill_y = 162.0 * (1.0 - ratio)
-        c.create_rectangle(290, fill_y, 300, 162, fill="#0078d7", outline="")
-        c.create_rectangle(2, 2, 48, 19, fill="#0078d7", outline="")
-        c.create_text(25, 10, text=f"{scale:.1f}x", fill="#ffffff", font=("Segoe UI", 8, "bold"))
-
-        # Bottom 1:1 native burned-in camera timestamp strip
-        c.create_rectangle(0, 162, 302, 200, fill="#0f172a", outline="#475569")
-        if getattr(self, "_clock_photo", None) is not None:
-            c.create_image(4, 164, anchor="nw", image=self._clock_photo)
-        corner = getattr(self, "_clock_corner", "TR")
-        c.create_rectangle(250, 167, 297, 195, fill="#0078d7", outline="")
-        c.create_text(273, 181, text=f"Cam {corner}", fill="#ffffff", font=("Segoe UI", 7, "bold"))
-
     def _on_mouse_wheel(self, event):
-        pass
+        delta = event.delta if hasattr(event, "delta") and event.delta != 0 else (120 if getattr(event, "num", 0) == 4 else -120)
+        self._adjust_zoom(0.20 if delta > 0 else -0.20)
 
     def _adjust_zoom(self, delta):
-        pass
+        self.zoom_level = max(0.0, min(3.0, self.zoom_level + delta))
+        self.player.set_prop("video-zoom", self.zoom_level)
+        if self.zoom_level == 0.0:
+            self.pan_x = 0.0
+            self.pan_y = 0.0
+            self.player.set_prop("video-pan-x", 0.0)
+            self.player.set_prop("video-pan-y", 0.0)
+        self.player.command("show-text", f"Zoom: {2 ** self.zoom_level:.1f}x", 1200)
 
     def _on_pan_start(self, event):
-        pass
+        self._pan_start = (event.x, event.y)
 
     def _on_pan_drag(self, event):
-        pass
+        if self.zoom_level <= 0.0:
+            return
+        dx = (event.x - self._pan_start[0]) / max(1, self.video_frame.winfo_width())
+        dy = (event.y - self._pan_start[1]) / max(1, self.video_frame.winfo_height())
+        self._pan_start = (event.x, event.y)
+        self.pan_x = max(-1.0, min(1.0, self.pan_x + dx))
+        self.pan_y = max(-1.0, min(1.0, self.pan_y + dy))
+        self.player.set_prop("video-pan-x", self.pan_x)
+        self.player.set_prop("video-pan-y", self.pan_y)
 
     def reset_zoom(self):
         self.zoom_level = 0.0
         self.pan_x = 0.0
         self.pan_y = 0.0
-        self.box_zoom_scale = 1.0
-        self.interactive_zoom_enabled = False
         self.player.set_prop("video-zoom", 0.0)
         self.player.set_prop("video-pan-x", 0.0)
         self.player.set_prop("video-pan-y", 0.0)
-        self._update_zoom_pip()
-        self.player.command("show-text", "Always Fit Window (Reset)", 1200)
+        self.player.command("show-text", "Fit to Window (1.0x)", 1200)
     def toggle_fullscreen(self):
         self.is_fullscreen = not self.is_fullscreen
         self.root.attributes("-fullscreen", self.is_fullscreen)
