@@ -311,10 +311,6 @@ class HrishikeshVideoPlayer:
         self.root = root
         self.root.title("Hrishikesh Video player")
         self.root.geometry("1140x690")
-        try:
-            self.root.state("zoomed") if os.name == "nt" else self.root.attributes("-zoomed", True)
-        except Exception:
-            pass
         self.root.minsize(860, 540)
         self.root.configure(bg="#121417")
 
@@ -547,8 +543,12 @@ class HrishikeshVideoPlayer:
 
         self.video_frame.bind("<Double-Button-1>", lambda e: self.toggle_fullscreen())
         self.video_frame.bind("<ButtonPress-1>", self._on_pan_start)
-        self.video_frame.bind("<B1-Motion>", self._on_pan_move)
+        self.video_frame.bind("<B1-Motion>", self._on_pan_drag)
         self.video_frame.bind("<Button-3>", lambda e: self.reset_zoom())
+        self.video_frame.bind("<MouseWheel>", self._on_mouse_wheel)
+        self.video_frame.bind("<Button-4>", self._on_mouse_wheel)
+        self.video_frame.bind("<Button-5>", self._on_mouse_wheel)
+        self.root.bind("<MouseWheel>", self._on_mouse_wheel)
 
     def _bind_shortcuts(self):
         self.root.bind("<space>", lambda e: self.toggle_play())
@@ -982,7 +982,7 @@ class HrishikeshVideoPlayer:
             self._adjust_zoom(1.0)
         else:
             self._update_zoom_pip()
-        self.show_osd(f"Interactive Zoom: {'ON' if self.interactive_zoom_enabled else 'OFF'}")
+        self.player.command("show-text", f"Interactive Zoom: {'ON' if self.interactive_zoom_enabled else 'OFF'}", 1500)
 
     def _on_pip_drag(self, event):
         if self.zoom_level <= 0.01:
@@ -1040,7 +1040,7 @@ class HrishikeshVideoPlayer:
             self.player.set_prop("video-pan-x", 0.0)
             self.player.set_prop("video-pan-y", 0.0)
         self._update_zoom_pip()
-        self.show_osd(f"Zoom: {2 ** self.zoom_level:.1f}x")
+        self.player.command("show-text", f"Zoom: {2 ** self.zoom_level:.1f}x", 1200)
 
     def _on_pan_start(self, event):
         self._pan_start = (event.x, event.y)
@@ -1065,7 +1065,7 @@ class HrishikeshVideoPlayer:
         self.player.set_prop("video-pan-x", 0.0)
         self.player.set_prop("video-pan-y", 0.0)
         self._update_zoom_pip()
-        self.show_osd("Zoom Reset (1.0x)")
+        self.player.command("show-text", "Zoom Reset (1.0x)", 1200)
     def toggle_fullscreen(self):
         self.is_fullscreen = not self.is_fullscreen
         self.root.attributes("-fullscreen", self.is_fullscreen)
