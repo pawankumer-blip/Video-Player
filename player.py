@@ -987,10 +987,69 @@ class HrishikeshVideoPlayer:
             self._update_zoom_pip()
         self.player.command("show-text", f"Interactive Zoom: {'ON' if self.interactive_zoom_enabled else 'OFF'}", 1500)
 
-    def _on_pip_drag(self, event):
+    def toggle_interactive_zoom(self):
+        self.interactive_zoom_enabled = not self.interactive_zoom_enabled
+        if self.interactive_zoom_enabled and self.zoom_level <= 0.05:
+            self._adjust_zoom(1.0)
+        else:
+            self._update_zoom_pip()
+        self.player.command("show-text", f"Interactive Zoom: {'ON' if self.interactive_zoom_enabled else 'OFF'}", 1400)
+
+    def _ensure_zoom_pip(self):
+        if getattr(self, "_zoom_pip_win", None) is not None and self._zoom_pip_win.winfo_exists():
+            return
+        win = tk.Toplevel(self.root)
+        win.wm_overrideredirect(True)
+        win.attributes("-topmost", True)
+        # 288x162 full-frame overview + 14px VLC zoom slider bar on right = 302x162
+        c = tk.Canvas(
+            win, width=302, height=162,
+            bg="#14181f", highlightthickness=2, highlightbackground="#ffffff", cursor="fleur"
+        )
+        c.pack()
+        c.bind("<ButtonPress-1>", self._on_pip_click_or_drag)
+        c.bind("<B1-Motion>", self._on_pip_click_or_drag)
+        c.bind("<MouseWheel>", self._on_mouse_wheel)
+        c.bind("<Button-3>", lambda e: self.reset_zoom())
+        self._zoom_pip_win = win
+        self.zoom_pip = c
+        self._pip_photo = None
+        self._last_pip_snap = 0.0
+
+    def _refresh_pip_background(self):
+        if self.current_index < 0:
+            return
+        now = time.time()
+        if now - getattr(self, "_last_pip_snap", 0.0) < 0.45:
+            return
+        self._last_pip_snap = now
+        try:
+            import tempfile
+            tmp_png = os.path.join(tempfile.gettempdir(), f"hrishi_vlc_pip_{os.getpid()}.png")
+            self.player.command("screenshot-to-file", tmp_png.replace("\\", "/"), "video")
+            if os.path.exists(tmp_png):
+                raw_img = tk.PhotoImage(file=tmp_png)
+                iw = max(1, raw_img.width())
+                sub = max(1, round(iw / 288.0))
+                self._pip_photo = raw_img.subsample(sub, sub)
+        except Exception:
+            pass
+
+    def _on_pip_click_or_drag(self, event):
+        # Right-side vertical zoom bar (x >= 288)
+        if event.x >= 288:
+            ratio = 1.0 - max(0.0, min(1.0, event.y / 162.0))
+            self.zoom_level = round(ratio * 3.0, 2)
+            self.player.set_prop("video-zoom", self.zoom_level)
+            if self.zoom_level <= 0.02:
+                self.reset_zoom()
+            else:
+                self._update_zoom_pip()
+            return
+
         if self.zoom_level <= 0.01:
             return
-        w, h = 172.0, 106.0
+        w, h = 288.0, 162.0
         scale = 2.0 ** self.zoom_level
         max_pan = max(0.05, 0.5 * (1.0 - 1.0 / scale))
         nx = max(0.0, min(1.0, event.x / w))
@@ -1002,31 +1061,48 @@ class HrishikeshVideoPlayer:
         self._update_zoom_pip()
 
     def _update_zoom_pip(self):
-        if self.zoom_pip is None:
+        if not self.interactive_zoom_enabled or self.zoom_level <= 0.02 or self.root.state() == "iconic":
+            if getattr(self, "_zoom_pip_win", None) is not None and self._zoom_pip_win.winfo_exists():
+                self._zoom_pip_win.withdraw()
             return
-        if not self.interactive_zoom_enabled or self.zoom_level <= 0.02:
-            self.zoom_pip.place_forget()
-            return
-        vx = self.video_frame.winfo_x() + 14
-        vy = self.video_frame.winfo_y() + 14
-        self.zoom_pip.place(x=vx, y=vy)
-        self.zoom_pip.lift()
-        self.zoom_pip.delete("all")
-        w, h = 172.0, 106.0
+
+        self._ensure_zoom_pip()
+        self._refresh_pip_background()
+        self.video_frame.update_idletasks()
+        vx = self.video_frame.winfo_rootx() + 10
+        vy = self.video_frame.winfo_rooty() + 10
+        self._zoom_pip_win.wm_geometry(f"302x162+{vx}+{vy}")
+        self._zoom_pip_win.deiconify()
+        self._zoom_pip_win.lift()
+
+        c = self.zoom_pip
+        c.delete("all")
+        w, h = 288.0, 162.0
         scale = 2.0 ** self.zoom_level
-        self.zoom_pip.create_line(w / 2, 0, w / 2, h, fill="#2b3340", dash=(2, 2))
-        self.zoom_pip.create_line(0, h / 2, w, h / 2, fill="#2b3340", dash=(2, 2))
-        box_w = max(16.0, w / scale)
+
+        # Full uncropped video thumbnail (shows burned-in camera timestamp!)
+        if getattr(self, "_pip_photo", None) is not None:
+            c.create_image(0, 0, anchor="nw", image=self._pip_photo)
+        else:
+            c.create_line(w / 2, 0, w / 2, h, fill="#2b3340", dash=(2, 2))
+            c.create_line(0, h / 2, w, h / 2, fill="#2b3340", dash=(2, 2))
+
+        # White draggable viewport rectangle
+        box_w = max(18.0, w / scale)
         box_h = max(12.0, h / scale)
         max_pan = max(0.001, 0.5 * (1.0 - 1.0 / scale))
         norm_x = 0.5 - (self.pan_x / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
         norm_y = 0.5 - (self.pan_y / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
         cx = max(box_w / 2, min(w - box_w / 2, norm_x * w))
         cy = max(box_h / 2, min(h - box_h / 2, norm_y * h))
-        self.zoom_pip.create_rectangle(cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2, outline="#ffffff", width=2)
-        self.zoom_pip.create_rectangle(2, 2, 54, 19, fill="#0078d7", outline="")
-        self.zoom_pip.create_text(28, 10, text=f"{scale:.1f}x", fill="#ffffff", font=("Segoe UI", 8, "bold"))
-        self.zoom_pip.create_text(w / 2, h - 8, text="Drag box | R: Reset", fill="#cbd5e1", font=("Segoe UI", 7))
+        c.create_rectangle(cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2, outline="#ffffff", width=2)
+
+        # Right-edge VLC vertical zoom level bar
+        c.create_rectangle(288, 0, 302, 162, fill="#1e293b", outline="#475569")
+        fill_y = 162.0 * (1.0 - min(1.0, self.zoom_level / 3.0))
+        c.create_rectangle(290, fill_y, 300, 162, fill="#0078d7", outline="")
+        c.create_rectangle(2, 2, 48, 19, fill="#0078d7", outline="")
+        c.create_text(25, 10, text=f"{scale:.1f}x", fill="#ffffff", font=("Segoe UI", 8, "bold"))
 
     def _on_mouse_wheel(self, event):
         delta = event.delta if hasattr(event, "delta") and event.delta != 0 else (120 if getattr(event, "num", 0) == 4 else -120)
@@ -1059,21 +1135,6 @@ class HrishikeshVideoPlayer:
         self.player.set_prop("video-pan-x", self.pan_x)
         self.player.set_prop("video-pan-y", self.pan_y)
         self._update_zoom_pip()
-
-        self.zoom_presets[slot] = (self.zoom_level, self.pan_x, self.pan_y)
-        self.player.command("show-text", f"Saved Approach F{slot} ({2 ** self.zoom_level:.1f}x)", 1500)
-
-        if slot not in self.zoom_presets:
-            self.player.command("show-text", f"Approach F{slot} empty (Zoom & press Shift+F{slot} to save)", 1800)
-            return
-        self.zoom_level, self.pan_x, self.pan_y = self.zoom_presets[slot]
-        if self.zoom_level > 0.0:
-            self.interactive_zoom_enabled = True
-        self.player.set_prop("video-zoom", self.zoom_level)
-        self.player.set_prop("video-pan-x", self.pan_x)
-        self.player.set_prop("video-pan-y", self.pan_y)
-        self._update_zoom_pip()
-        self.player.command("show-text", f"Approach F{slot} ({2 ** self.zoom_level:.1f}x)", 1200)
 
     def reset_zoom(self):
         self.zoom_level = 0.0
@@ -1237,3 +1298,4 @@ if __name__ == "__main__":
         import traceback
         with open("player_error.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
+
