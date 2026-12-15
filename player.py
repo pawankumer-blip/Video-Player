@@ -993,10 +993,43 @@ class HrishikeshVideoPlayer:
         self.is_muted = not self.is_muted
         self.player.set_prop("mute", self.is_muted)
 
+    def set_zoom_exact(self, level):
+        self.zoom_level = max(0.0, min(3.0, float(level)))
+        if self.zoom_level > 0.0:
+            self.interactive_zoom_enabled = True
+        self.player.set_prop("video-zoom", self.zoom_level)
+        if self.zoom_level == 0.0:
+            self.pan_x = 0.0
+            self.pan_y = 0.0
+            self.player.set_prop("video-pan-x", 0.0)
+            self.player.set_prop("video-pan-y", 0.0)
+        self._update_zoom_pip()
+        self.player.command("show-text", f"Zoom: {2 ** self.zoom_level:.1f}x", 1200)
+
+    def _get_real_camera_clock(self):
+        try:
+            if self.current_index < 0 or self.current_index >= len(self.playlist):
+                return ""
+            fname = os.path.basename(self.playlist[self.current_index])
+            m = re.search(r'_(\d{6})_\d{6}', fname)
+            if not m:
+                return ""
+            t_str = m.group(1)
+            hh, mm, ss = int(t_str[0:2]), int(t_str[2:4]), int(t_str[4:6])
+            if hh > 23 or mm > 59 or ss > 59:
+                return ""
+            pos = self.player.get_prop("time-pos") or 0.0
+            total = int(hh * 3600 + mm * 60 + ss + pos) % 86400
+            ch, rem = divmod(total, 3600)
+            cm, cs = divmod(rem, 60)
+            return f"{ch:02d}:{cm:02d}:{cs:02d}"
+        except Exception:
+            return ""
+
     def toggle_interactive_zoom(self):
         self.interactive_zoom_enabled = not getattr(self, "interactive_zoom_enabled", True)
         if self.interactive_zoom_enabled and self.zoom_level <= 0.05:
-            self._adjust_zoom(1.0)
+            self.set_zoom_exact(0.585)
         else:
             self._update_zoom_pip()
         self.player.command("show-text", f"Interactive Zoom: {'ON' if self.interactive_zoom_enabled else 'OFF'}", 1400)
@@ -1016,10 +1049,20 @@ class HrishikeshVideoPlayer:
         c.bind("<B1-Motion>", self._on_pip_click_or_drag)
         c.bind("<MouseWheel>", self._on_mouse_wheel)
         c.bind("<Button-3>", lambda e: self.reset_zoom())
+
+        self._pip_bg_id = c.create_image(0, 0, anchor="nw")
+        self._pip_clock_id = c.create_image(382, 2, anchor="ne")
+        self._pip_box_id = c.create_rectangle(10, 10, 100, 60, outline="#ffffff", width=3)
+        c.create_rectangle(384, 0, 400, 216, fill="#1e293b", outline="#475569")
+        self._pip_bar_id = c.create_rectangle(386, 150, 398, 216, fill="#0078d7", outline="")
+        self._pip_badge_bg_id = c.create_rectangle(2, 2, 136, 22, fill="#0078d7", outline="")
+        self._pip_badge_txt_id = c.create_text(8, 12, anchor="w", text="1.5x", fill="#ffffff", font=("Consolas", 9, "bold"))
+
         self._zoom_pip_win = win
         self.zoom_pip = c
         self._pip_photo = None
-        self._pip_pending_img = None
+        self._pip_clock_photo = None
+        self._pip_ready_path = None
         self._pip_worker_running = False
 
     def _start_pip_worker(self):
@@ -1029,46 +1072,55 @@ class HrishikeshVideoPlayer:
 
         def _worker():
             import tempfile
-            tmp_png = os.path.join(tempfile.gettempdir(), f"hrishi_vlc_pip_{os.getpid()}.png")
-            tmp_mpv = tmp_png.replace("\\", "/")
+            tmp_write = os.path.join(tempfile.gettempdir(), f"hrishi_pip_w_{os.getpid()}.png")
+            tmp_ready = os.path.join(tempfile.gettempdir(), f"hrishi_pip_r_{os.getpid()}.png")
+            tmp_mpv = tmp_write.replace("\\", "/")
             while getattr(self, "_pip_worker_running", False):
                 if (
                     not getattr(self, "interactive_zoom_enabled", True)
                     or getattr(self, "zoom_level", 0.0) <= 0.02
                     or self.current_index < 0
                 ):
-                    time.sleep(0.15)
+                    time.sleep(0.20)
                     continue
                 try:
-                    # 'window' captures already-scaled viewport (much faster than full 4K 'video')
-                    self.player.command("screenshot-to-file", tmp_mpv, "window")
-                    if os.path.exists(tmp_png):
-                        if HAS_PIL:
-                            im = Image.open(tmp_png).resize((384, 216), Image.Resampling.BILINEAR)
-                            self._pip_pending_img = ("pil", im)
-                        else:
-                            self._pip_pending_img = ("png", tmp_png)
+                    self.player.command("screenshot-to-file", tmp_mpv, "video")
+                    if os.path.exists(tmp_write) and os.path.getsize(tmp_write) > 100:
+                        os.replace(tmp_write, tmp_ready)
+                        self._pip_ready_path = tmp_ready
                 except Exception:
                     pass
-                # Smooth ~16 FPS refresh regardless of 1x-16x playback speed
-                time.sleep(0.06)
+                time.sleep(0.20)
 
         threading.Thread(target=_worker, daemon=True).start()
 
     def _consume_pip_frame(self):
-        pending = getattr(self, "_pip_pending_img", None)
-        if pending is None:
+        ready = getattr(self, "_pip_ready_path", None)
+        if not ready or not os.path.exists(ready):
             return
-        self._pip_pending_img = None
+        self._pip_ready_path = None
         try:
-            kind, data = pending
-            if kind == "pil" and HAS_PIL:
-                self._pip_photo = ImageTk.PhotoImage(data)
-            elif kind == "png":
-                raw_img = tk.PhotoImage(file=data)
-                iw = max(1, raw_img.width())
+            if HAS_PIL:
+                full_im = Image.open(ready)
+                iw, ih = full_im.size
+                bg_im = full_im.resize((384, 216), Image.Resampling.LANCZOS)
+                new_photo = ImageTk.PhotoImage(bg_im)
+                cw, ch = min(230, iw), min(32, ih)
+                clk_crop = full_im.crop((max(0, iw - cw), 0, iw, ch))
+                new_clk = ImageTk.PhotoImage(clk_crop)
+            else:
+                raw_img = tk.PhotoImage(file=ready)
+                iw, ih = max(1, raw_img.width()), max(1, raw_img.height())
                 sub = max(1, round(iw / 384.0))
-                self._pip_photo = raw_img.subsample(sub, sub)
+                new_photo = raw_img.subsample(sub, sub)
+                cw, ch = min(230, iw), min(32, ih)
+                new_clk = tk.PhotoImage()
+                new_clk.tk.call(new_clk, "copy", raw_img, "-from", max(0, iw - cw), 0, iw, ch, "-to", 0, 0)
+
+            self.zoom_pip.itemconfig(self._pip_bg_id, image=new_photo)
+            self.zoom_pip.itemconfig(self._pip_clock_id, image=new_clk)
+            self._pip_photo = new_photo
+            self._pip_clock_photo = new_clk
         except Exception:
             pass
 
@@ -1108,20 +1160,14 @@ class HrishikeshVideoPlayer:
         self.video_frame.update_idletasks()
         vx = self.video_frame.winfo_rootx() + 10
         vy = self.video_frame.winfo_rooty() + 10
-        self._zoom_pip_win.wm_geometry(f"400x216+{vx}+{vy}")
-        self._zoom_pip_win.deiconify()
-        self._zoom_pip_win.lift()
+        if self._zoom_pip_win.state() != "normal":
+            self._zoom_pip_win.wm_geometry(f"400x216+{vx}+{vy}")
+            self._zoom_pip_win.deiconify()
+            self._zoom_pip_win.lift()
 
         c = self.zoom_pip
-        c.delete("all")
         w, h = 384.0, 216.0
         scale = 2.0 ** self.zoom_level
-
-        if getattr(self, "_pip_photo", None) is not None:
-            c.create_image(0, 0, anchor="nw", image=self._pip_photo)
-        else:
-            c.create_line(w / 2, 0, w / 2, h, fill="#2b3340", dash=(2, 2))
-            c.create_line(0, h / 2, w, h / 2, fill="#2b3340", dash=(2, 2))
 
         box_w = max(18.0, w / scale)
         box_h = max(12.0, h / scale)
@@ -1130,16 +1176,20 @@ class HrishikeshVideoPlayer:
         norm_y = 0.5 - (self.pan_y / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
         cx = max(box_w / 2, min(w - box_w / 2, norm_x * w))
         cy = max(box_h / 2, min(h - box_h / 2, norm_y * h))
-        c.create_rectangle(cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2, outline="#ffffff", width=3)
+        c.coords(self._pip_box_id, cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2)
 
-        c.create_rectangle(384, 0, 400, 216, fill="#1e293b", outline="#475569")
         fill_y = 216.0 * (1.0 - min(1.0, self.zoom_level / 3.0))
-        c.create_rectangle(386, fill_y, 398, 216, fill="#0078d7", outline="")
-        c.create_rectangle(2, 2, 48, 19, fill="#0078d7", outline="")
-        c.create_text(25, 10, text=f"{scale:.1f}x", fill="#ffffff", font=("Segoe UI", 8, "bold"))
+        c.coords(self._pip_bar_id, 386, fill_y, 398, 216)
+
+        cam_clk = self._get_real_camera_clock()
+        badge_txt = f"{scale:.1f}x | {cam_clk}" if cam_clk else f"{scale:.1f}x"
+        badge_w = max(56, len(badge_txt) * 8 + 14)
+        c.coords(self._pip_badge_bg_id, 2, 2, badge_w, 22)
+        c.itemconfig(self._pip_badge_txt_id, text=badge_txt)
+
     def _on_mouse_wheel(self, event):
         delta = event.delta if hasattr(event, "delta") and event.delta != 0 else (120 if getattr(event, "num", 0) == 4 else -120)
-        self._adjust_zoom(0.20 if delta > 0 else -0.20)
+        self._adjust_zoom(0.12 if delta > 0 else -0.12)
 
     def _adjust_zoom(self, delta):
         self.zoom_level = max(0.0, min(3.0, self.zoom_level + delta))
