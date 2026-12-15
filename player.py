@@ -370,6 +370,7 @@ class HrishikeshVideoPlayer:
                 self.add_to_playlist(initial_files, auto_play=True)
 
         self._poll_status()
+        self._pip_tick()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _find_asset(self, filename):
@@ -1006,7 +1007,6 @@ class HrishikeshVideoPlayer:
         win = tk.Toplevel(self.root)
         win.wm_overrideredirect(True)
         win.attributes("-topmost", True)
-        # Clean 288x162 full-frame overview + 14px vertical zoom slider bar = 302x162
         c = tk.Canvas(
             win, width=400, height=216,
             bg="#14181f", highlightthickness=2, highlightbackground="#ffffff", cursor="fleur"
@@ -1019,21 +1019,53 @@ class HrishikeshVideoPlayer:
         self._zoom_pip_win = win
         self.zoom_pip = c
         self._pip_photo = None
-        self._last_pip_snap = 0.0
+        self._pip_pending_img = None
+        self._pip_worker_running = False
 
-    def _refresh_pip_background(self):
-        if self.current_index < 0:
+    def _start_pip_worker(self):
+        if getattr(self, "_pip_worker_running", False):
             return
-        now = time.time()
-        if now - getattr(self, "_last_pip_snap", 0.0) < 0.45:
-            return
-        self._last_pip_snap = now
-        try:
+        self._pip_worker_running = True
+
+        def _worker():
             import tempfile
             tmp_png = os.path.join(tempfile.gettempdir(), f"hrishi_vlc_pip_{os.getpid()}.png")
-            self.player.command("screenshot-to-file", tmp_png.replace("\\", "/"), "video")
-            if os.path.exists(tmp_png):
-                raw_img = tk.PhotoImage(file=tmp_png)
+            tmp_mpv = tmp_png.replace("\\", "/")
+            while getattr(self, "_pip_worker_running", False):
+                if (
+                    not getattr(self, "interactive_zoom_enabled", True)
+                    or getattr(self, "zoom_level", 0.0) <= 0.02
+                    or self.current_index < 0
+                ):
+                    time.sleep(0.15)
+                    continue
+                try:
+                    # 'window' captures already-scaled viewport (much faster than full 4K 'video')
+                    self.player.command("screenshot-to-file", tmp_mpv, "window")
+                    if os.path.exists(tmp_png):
+                        if HAS_PIL:
+                            im = Image.open(tmp_png).resize((384, 216), Image.Resampling.BILINEAR)
+                            self._pip_pending_img = ("pil", im)
+                        else:
+                            self._pip_pending_img = ("png", tmp_png)
+                except Exception:
+                    pass
+                # Smooth ~16 FPS refresh regardless of 1x-16x playback speed
+                time.sleep(0.06)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _consume_pip_frame(self):
+        pending = getattr(self, "_pip_pending_img", None)
+        if pending is None:
+            return
+        self._pip_pending_img = None
+        try:
+            kind, data = pending
+            if kind == "pil" and HAS_PIL:
+                self._pip_photo = ImageTk.PhotoImage(data)
+            elif kind == "png":
+                raw_img = tk.PhotoImage(file=data)
                 iw = max(1, raw_img.width())
                 sub = max(1, round(iw / 384.0))
                 self._pip_photo = raw_img.subsample(sub, sub)
@@ -1071,7 +1103,8 @@ class HrishikeshVideoPlayer:
             return
 
         self._ensure_zoom_pip()
-        self._refresh_pip_background()
+        self._start_pip_worker()
+        self._consume_pip_frame()
         self.video_frame.update_idletasks()
         vx = self.video_frame.winfo_rootx() + 10
         vy = self.video_frame.winfo_rooty() + 10
@@ -1104,7 +1137,6 @@ class HrishikeshVideoPlayer:
         c.create_rectangle(386, fill_y, 398, 216, fill="#0078d7", outline="")
         c.create_rectangle(2, 2, 48, 19, fill="#0078d7", outline="")
         c.create_text(25, 10, text=f"{scale:.1f}x", fill="#ffffff", font=("Segoe UI", 8, "bold"))
-
     def _on_mouse_wheel(self, event):
         delta = event.delta if hasattr(event, "delta") and event.delta != 0 else (120 if getattr(event, "num", 0) == 4 else -120)
         self._adjust_zoom(0.20 if delta > 0 else -0.20)
@@ -1240,6 +1272,11 @@ class HrishikeshVideoPlayer:
         self.lbl_cur.config(text=cur_str)
         self.lbl_tot.config(text=tot_str)
         self.mpc_time_var.set(f"{cur_str} / {tot_str}")
+
+    def _pip_tick(self):
+        if getattr(self, "zoom_level", 0.0) > 0.02 and getattr(self, "interactive_zoom_enabled", True):
+            self._update_zoom_pip()
+        self.root.after(60, self._pip_tick)
 
     def _poll_status(self):
         try:
@@ -1392,6 +1429,7 @@ if __name__ == "__main__":
         import traceback
         with open("player_error.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
+
 
 
 
