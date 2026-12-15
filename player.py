@@ -1003,33 +1003,50 @@ class HrishikeshVideoPlayer:
             self.pan_y = 0.0
             self.player.set_prop("video-pan-x", 0.0)
             self.player.set_prop("video-pan-y", 0.0)
+        else:
+            self._clamp_pan()
+            self.player.set_prop("video-pan-x", self.pan_x)
+            self.player.set_prop("video-pan-y", self.pan_y)
         self._update_zoom_pip()
         self.player.command("show-text", f"Zoom: {2 ** self.zoom_level:.1f}x", 1200)
 
-    def _get_real_camera_clock(self):
+    def _clamp_pan(self):
+        scale = 2.0 ** self.zoom_level
+        max_pan = max(0.0, 0.5 * (scale - 1.0) / scale)
+        self.pan_x = max(-max_pan, min(max_pan, self.pan_x))
+        self.pan_y = max(-max_pan, min(max_pan, self.pan_y))
+
+    def _get_real_camera_datetime(self):
+        """Computes exact live camera Date + Time from filename (e.g. P261210_131914_133428.mp4) + mpv time-pos."""
         try:
             if self.current_index < 0 or self.current_index >= len(self.playlist):
                 return ""
             fname = os.path.basename(self.playlist[self.current_index])
-            m = re.search(r'_(\d{6})_\d{6}', fname)
-            if not m:
-                return ""
-            t_str = m.group(1)
-            hh, mm, ss = int(t_str[0:2]), int(t_str[2:4]), int(t_str[4:6])
-            if hh > 23 or mm > 59 or ss > 59:
-                return ""
             pos = self.player.get_prop("time-pos") or 0.0
-            total = int(hh * 3600 + mm * 60 + ss + pos) % 86400
-            ch, rem = divmod(total, 3600)
-            cm, cs = divmod(rem, 60)
-            return f"{ch:02d}:{cm:02d}:{cs:02d}"
+            # Match PYYMMDD_HHMMSS_HHMMSS or YYYYMMDD_HHMMSS
+            m_full = re.search(r'(\d{2})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})', fname)
+            if m_full:
+                yy, mo, dd, hh, mm, ss = map(int, m_full.groups())
+                if 1 <= mo <= 12 and 1 <= dd <= 31 and hh <= 23 and mm <= 59 and ss <= 59:
+                    from datetime import datetime, timedelta
+                    base_dt = datetime(2000 + yy, mo, dd, hh, mm, ss) + timedelta(seconds=float(pos))
+                    return base_dt.strftime("%Y-%m-%d %H:%M:%S")
+            m_time = re.search(r'_(\d{2})(\d{2})(\d{2})_\d{6}', fname)
+            if m_time:
+                hh, mm, ss = map(int, m_time.groups())
+                if hh <= 23 and mm <= 59 and ss <= 59:
+                    total = int(hh * 3600 + mm * 60 + ss + pos) % 86400
+                    ch, rem = divmod(total, 3600)
+                    cm, cs = divmod(rem, 60)
+                    return f"{ch:02d}:{cm:02d}:{cs:02d}"
+            return ""
         except Exception:
             return ""
 
     def toggle_interactive_zoom(self):
         self.interactive_zoom_enabled = not getattr(self, "interactive_zoom_enabled", True)
         if self.interactive_zoom_enabled and self.zoom_level <= 0.05:
-            self.set_zoom_exact(0.585)
+            self.set_zoom_exact(0.585)  # Gentle 1.5x start
         else:
             self._update_zoom_pip()
         self.player.command("show-text", f"Interactive Zoom: {'ON' if self.interactive_zoom_enabled else 'OFF'}", 1400)
@@ -1040,9 +1057,14 @@ class HrishikeshVideoPlayer:
         win = tk.Toplevel(self.root)
         win.wm_overrideredirect(True)
         win.attributes("-topmost", True)
+        try:
+            win.attributes("-alpha", 0.92)
+        except Exception:
+            pass
+        # 280x168 zero-lag interactive map + 16px zoom slider bar + 28px live timestamp footer = 296x196
         c = tk.Canvas(
-            win, width=400, height=216,
-            bg="#14181f", highlightthickness=2, highlightbackground="#ffffff", cursor="fleur"
+            win, width=296, height=196,
+            bg="#0f172a", highlightthickness=2, highlightbackground="#ffffff", cursor="fleur"
         )
         c.pack()
         c.bind("<ButtonPress-1>", self._on_pip_click_or_drag)
@@ -1050,100 +1072,50 @@ class HrishikeshVideoPlayer:
         c.bind("<MouseWheel>", self._on_mouse_wheel)
         c.bind("<Button-3>", lambda e: self.reset_zoom())
 
-        self._pip_bg_id = c.create_image(0, 0, anchor="nw")
-        self._pip_clock_id = c.create_image(382, 2, anchor="ne")
-        self._pip_box_id = c.create_rectangle(10, 10, 100, 60, outline="#ffffff", width=3)
-        c.create_rectangle(384, 0, 400, 216, fill="#1e293b", outline="#475569")
-        self._pip_bar_id = c.create_rectangle(386, 150, 398, 216, fill="#0078d7", outline="")
-        self._pip_badge_bg_id = c.create_rectangle(2, 2, 136, 22, fill="#0078d7", outline="")
-        self._pip_badge_txt_id = c.create_text(8, 12, anchor="w", text="1.5x", fill="#ffffff", font=("Consolas", 9, "bold"))
+        # Clean visual overview grid (zero screenshots -> 100% smooth at 4x-16x speed!)
+        w, h = 280.0, 168.0
+        for gx in (0.25, 0.5, 0.75):
+            c.create_line(w * gx, 0, w * gx, h, fill="#1e293b", dash=(2, 3))
+        for gy in (0.25, 0.5, 0.75):
+            c.create_line(0, h * gy, w, h * gy, fill="#1e293b", dash=(2, 3))
+        c.create_text(w / 2, h / 2, text="FULL FRAME AREA\n(Click or Drag Box)", fill="#475569", font=("Segoe UI", 8), justify="center")
+
+        # White draggable viewport rectangle
+        self._pip_box_id = c.create_rectangle(10, 10, 120, 80, outline="#ffffff", width=3, fill="#38bdf8", stipple="gray12")
+
+        # Right-side vertical zoom slider bar
+        c.create_rectangle(280, 0, 296, 168, fill="#1e293b", outline="#475569")
+        self._pip_bar_id = c.create_rectangle(282, 110, 294, 168, fill="#0078d7", outline="")
+
+        # Top-left zoom badge
+        self._pip_badge_bg_id = c.create_rectangle(2, 2, 54, 22, fill="#0078d7", outline="")
+        self._pip_badge_txt_id = c.create_text(28, 12, text="1.5x", fill="#ffffff", font=("Segoe UI", 8, "bold"))
+
+        # Bottom live camera Date + Timestamp bar (always razor-sharp at 1x-16x speed!)
+        c.create_rectangle(0, 168, 296, 196, fill="#020617", outline="#334155")
+        self._pip_clock_txt_id = c.create_text(148, 182, text="00:00:00", fill="#38bdf8", font=("Consolas", 10, "bold"))
 
         self._zoom_pip_win = win
         self.zoom_pip = c
-        self._pip_photo = None
-        self._pip_clock_photo = None
-        self._pip_ready_path = None
-        self._pip_worker_running = False
-
-    def _start_pip_worker(self):
-        if getattr(self, "_pip_worker_running", False):
-            return
-        self._pip_worker_running = True
-
-        def _worker():
-            import tempfile
-            tmp_write = os.path.join(tempfile.gettempdir(), f"hrishi_pip_w_{os.getpid()}.png")
-            tmp_ready = os.path.join(tempfile.gettempdir(), f"hrishi_pip_r_{os.getpid()}.png")
-            tmp_mpv = tmp_write.replace("\\", "/")
-            while getattr(self, "_pip_worker_running", False):
-                if (
-                    not getattr(self, "interactive_zoom_enabled", True)
-                    or getattr(self, "zoom_level", 0.0) <= 0.02
-                    or self.current_index < 0
-                ):
-                    time.sleep(0.20)
-                    continue
-                try:
-                    self.player.command("screenshot-to-file", tmp_mpv, "video")
-                    if os.path.exists(tmp_write) and os.path.getsize(tmp_write) > 100:
-                        os.replace(tmp_write, tmp_ready)
-                        self._pip_ready_path = tmp_ready
-                except Exception:
-                    pass
-                time.sleep(0.20)
-
-        threading.Thread(target=_worker, daemon=True).start()
-
-    def _consume_pip_frame(self):
-        ready = getattr(self, "_pip_ready_path", None)
-        if not ready or not os.path.exists(ready):
-            return
-        self._pip_ready_path = None
-        try:
-            if HAS_PIL:
-                full_im = Image.open(ready)
-                iw, ih = full_im.size
-                bg_im = full_im.resize((384, 216), Image.Resampling.LANCZOS)
-                new_photo = ImageTk.PhotoImage(bg_im)
-                cw, ch = min(230, iw), min(32, ih)
-                clk_crop = full_im.crop((max(0, iw - cw), 0, iw, ch))
-                new_clk = ImageTk.PhotoImage(clk_crop)
-            else:
-                raw_img = tk.PhotoImage(file=ready)
-                iw, ih = max(1, raw_img.width()), max(1, raw_img.height())
-                sub = max(1, round(iw / 384.0))
-                new_photo = raw_img.subsample(sub, sub)
-                cw, ch = min(230, iw), min(32, ih)
-                new_clk = tk.PhotoImage()
-                new_clk.tk.call(new_clk, "copy", raw_img, "-from", max(0, iw - cw), 0, iw, ch, "-to", 0, 0)
-
-            self.zoom_pip.itemconfig(self._pip_bg_id, image=new_photo)
-            self.zoom_pip.itemconfig(self._pip_clock_id, image=new_clk)
-            self._pip_photo = new_photo
-            self._pip_clock_photo = new_clk
-        except Exception:
-            pass
 
     def _on_pip_click_or_drag(self, event):
-        if event.x >= 384:
-            ratio = 1.0 - max(0.0, min(1.0, event.y / 216.0))
-            self.zoom_level = round(ratio * 3.0, 2)
-            self.player.set_prop("video-zoom", self.zoom_level)
-            if self.zoom_level <= 0.02:
-                self.reset_zoom()
-            else:
-                self._update_zoom_pip()
+        w, h = 280.0, 168.0
+        # Right-side zoom slider bar
+        if event.x >= 280:
+            ratio = 1.0 - max(0.0, min(1.0, event.y / h))
+            self.set_zoom_exact(round(ratio * 3.0, 2))
             return
 
         if self.zoom_level <= 0.01:
             return
-        w, h = 384.0, 216.0
         scale = 2.0 ** self.zoom_level
-        max_pan = max(0.05, 0.5 * (1.0 - 1.0 / scale))
+        # Full edge-to-edge reachability across entire frame
+        max_pan = 0.5 * (scale - 1.0) / scale
         nx = max(0.0, min(1.0, event.x / w))
         ny = max(0.0, min(1.0, event.y / h))
-        self.pan_x = max(-max_pan, min(max_pan, (0.5 - nx) * 2.0 * max_pan))
-        self.pan_y = max(-max_pan, min(max_pan, (0.5 - ny) * 2.0 * max_pan))
+        self.pan_x = (0.5 - nx) * 2.0 * max_pan
+        self.pan_y = (0.5 - ny) * 2.0 * max_pan
+        self._clamp_pan()
         self.player.set_prop("video-pan-x", self.pan_x)
         self.player.set_prop("video-pan-y", self.pan_y)
         self._update_zoom_pip()
@@ -1155,54 +1127,43 @@ class HrishikeshVideoPlayer:
             return
 
         self._ensure_zoom_pip()
-        self._start_pip_worker()
-        self._consume_pip_frame()
         self.video_frame.update_idletasks()
-        vx = self.video_frame.winfo_rootx() + 10
-        vy = self.video_frame.winfo_rooty() + 10
+        vx = self.video_frame.winfo_rootx() + 12
+        vy = self.video_frame.winfo_rooty() + 12
         if self._zoom_pip_win.state() != "normal":
-            self._zoom_pip_win.wm_geometry(f"400x216+{vx}+{vy}")
+            self._zoom_pip_win.wm_geometry(f"296x196+{vx}+{vy}")
             self._zoom_pip_win.deiconify()
             self._zoom_pip_win.lift()
 
         c = self.zoom_pip
-        w, h = 384.0, 216.0
+        w, h = 280.0, 168.0
         scale = 2.0 ** self.zoom_level
 
         box_w = max(18.0, w / scale)
         box_h = max(12.0, h / scale)
-        max_pan = max(0.001, 0.5 * (1.0 - 1.0 / scale))
+        max_pan = max(0.0001, 0.5 * (scale - 1.0) / scale)
+        # Exact inverse mapping so white box matches true mpv viewport across 100% of screen
         norm_x = 0.5 - (self.pan_x / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
         norm_y = 0.5 - (self.pan_y / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
         cx = max(box_w / 2, min(w - box_w / 2, norm_x * w))
         cy = max(box_h / 2, min(h - box_h / 2, norm_y * h))
         c.coords(self._pip_box_id, cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2)
 
-        fill_y = 216.0 * (1.0 - min(1.0, self.zoom_level / 3.0))
-        c.coords(self._pip_bar_id, 386, fill_y, 398, 216)
+        fill_y = h * (1.0 - min(1.0, self.zoom_level / 3.0))
+        c.coords(self._pip_bar_id, 282, fill_y, 294, h)
+        c.itemconfig(self._pip_badge_txt_id, text=f"{scale:.1f}x")
 
-        cam_clk = self._get_real_camera_clock()
-        badge_txt = f"{scale:.1f}x | {cam_clk}" if cam_clk else f"{scale:.1f}x"
-        badge_w = max(56, len(badge_txt) * 8 + 14)
-        c.coords(self._pip_badge_bg_id, 2, 2, badge_w, 22)
-        c.itemconfig(self._pip_badge_txt_id, text=badge_txt)
+        cam_dt = self._get_real_camera_datetime()
+        if not cam_dt:
+            cam_dt = self.lbl_cur.cget("text") if hasattr(self, "lbl_cur") else "00:00"
+        c.itemconfig(self._pip_clock_txt_id, text=cam_dt)
 
     def _on_mouse_wheel(self, event):
         delta = event.delta if hasattr(event, "delta") and event.delta != 0 else (120 if getattr(event, "num", 0) == 4 else -120)
         self._adjust_zoom(0.12 if delta > 0 else -0.12)
 
     def _adjust_zoom(self, delta):
-        self.zoom_level = max(0.0, min(3.0, self.zoom_level + delta))
-        if self.zoom_level > 0.0:
-            self.interactive_zoom_enabled = True
-        self.player.set_prop("video-zoom", self.zoom_level)
-        if self.zoom_level == 0.0:
-            self.pan_x = 0.0
-            self.pan_y = 0.0
-            self.player.set_prop("video-pan-x", 0.0)
-            self.player.set_prop("video-pan-y", 0.0)
-        self._update_zoom_pip()
-        self.player.command("show-text", f"Zoom: {2 ** self.zoom_level:.1f}x", 1200)
+        self.set_zoom_exact(self.zoom_level + delta)
 
     def _on_pan_start(self, event):
         self._pan_start = (event.x, event.y)
@@ -1210,11 +1171,13 @@ class HrishikeshVideoPlayer:
     def _on_pan_drag(self, event):
         if self.zoom_level <= 0.0:
             return
+        scale = 2.0 ** self.zoom_level
         dx = (event.x - self._pan_start[0]) / max(1, self.video_frame.winfo_width())
         dy = (event.y - self._pan_start[1]) / max(1, self.video_frame.winfo_height())
         self._pan_start = (event.x, event.y)
-        self.pan_x = max(-1.0, min(1.0, self.pan_x + dx))
-        self.pan_y = max(-1.0, min(1.0, self.pan_y + dy))
+        self.pan_x += dx / max(1.0, scale * 0.5)
+        self.pan_y += dy / max(1.0, scale * 0.5)
+        self._clamp_pan()
         self.player.set_prop("video-pan-x", self.pan_x)
         self.player.set_prop("video-pan-y", self.pan_y)
         self._update_zoom_pip()
