@@ -435,6 +435,13 @@ class HrishikeshVideoPlayer:
         video_menu.add_separator()
         video_menu.add_command(label="Zoom In                  Ctrl++", command=lambda: self._adjust_zoom(0.25))
         video_menu.add_command(label="Zoom Out                 Ctrl+-", command=lambda: self._adjust_zoom(-0.25))
+        zoom_sub = tk.Menu(video_menu, tearoff=0, bg="#ffffff", fg="#1f2937", activebackground="#0078d7", activeforeground="#ffffff")
+        zoom_sub.add_command(label="1:4 Quarter", command=lambda: self.set_zoom_exact(-2.0))
+        zoom_sub.add_command(label="1:2 Half", command=lambda: self.set_zoom_exact(-1.0))
+        zoom_sub.add_command(label="1:1 Original             R", command=self.reset_zoom)
+        zoom_sub.add_command(label="2:1 Double", command=lambda: self.set_zoom_exact(1.0))
+        video_menu.add_cascade(label="Zoom", menu=zoom_sub)
+        video_menu.add_command(label="Interactive Zoom         Z", command=self.toggle_interactive_zoom)
         video_menu.add_command(label="Fit to Window            R", command=self.reset_zoom)
         video_menu.add_command(label="Toggle Loop              O", command=self.toggle_loop)
         video_menu.add_command(label="Toggle Milliseconds      T", command=self.toggle_milliseconds)
@@ -559,10 +566,6 @@ class HrishikeshVideoPlayer:
         self.video_frame.bind("<ButtonPress-1>", self._on_pan_start)
         self.video_frame.bind("<B1-Motion>", self._on_pan_drag)
         self.video_frame.bind("<Button-3>", lambda e: self.reset_zoom())
-        self.video_frame.bind("<MouseWheel>", self._on_mouse_wheel)
-        self.video_frame.bind("<Button-4>", self._on_mouse_wheel)
-        self.video_frame.bind("<Button-5>", self._on_mouse_wheel)
-        self.root.bind("<MouseWheel>", self._on_mouse_wheel)
 
     def _bind_shortcuts(self):
         self.root.bind("<space>", lambda e: self.toggle_play())
@@ -587,6 +590,8 @@ class HrishikeshVideoPlayer:
         self.root.bind("<J>", lambda e: self.cycle_subtitle())
         self.root.bind("<v>", lambda e: self.toggle_subtitle_visibility())
         self.root.bind("<V>", lambda e: self.toggle_subtitle_visibility())
+        self.root.bind("<z>", lambda e: self.toggle_interactive_zoom())
+        self.root.bind("<Z>", lambda e: self.toggle_interactive_zoom())
         self.root.bind("<r>", lambda e: self.reset_zoom())
         self.root.bind("<R>", lambda e: self.reset_zoom())
         self.root.bind("<m>", lambda e: self.toggle_mute())
@@ -992,7 +997,7 @@ class HrishikeshVideoPlayer:
         self.player.set_prop("mute", self.is_muted)
 
     def set_zoom_exact(self, level):
-        self.zoom_level = max(-2.0, min(3.0, float(level)))
+        self.zoom_level = max(-2.0, min(2.0, float(level)))
         self.player.set_prop("video-zoom", self.zoom_level)
         if self.zoom_level <= 0.0:
             self.pan_x = 0.0
@@ -1006,11 +1011,125 @@ class HrishikeshVideoPlayer:
             self.pan_y = max(-max_pan, min(max_pan, self.pan_y))
             self.player.set_prop("video-pan-x", self.pan_x)
             self.player.set_prop("video-pan-y", self.pan_y)
-        self.player.command("show-text", f"Zoom: {2 ** self.zoom_level:.2f}x", 1200)
+        self._update_zoom_pip(force_snap=True)
+        labels = {-2.0: "1:4 Quarter", -1.0: "1:2 Half", 0.0: "1:1 Original", 1.0: "2:1 Double"}
+        self.player.command("show-text", f"Zoom: {labels.get(self.zoom_level, f'{2 ** self.zoom_level:.1f}x')}", 1200)
+
+    def toggle_interactive_zoom(self):
+        self.interactive_zoom_enabled = not getattr(self, "interactive_zoom_enabled", False)
+        if self.interactive_zoom_enabled and self.zoom_level <= 0.05:
+            self.set_zoom_exact(1.0)
+        else:
+            self._update_zoom_pip(force_snap=True)
+        self.player.command("show-text", f"Interactive Zoom: {'ON' if self.interactive_zoom_enabled else 'OFF'}", 1400)
+
+    def _ensure_zoom_pip(self):
+        if getattr(self, "_zoom_pip_win", None) is not None and self._zoom_pip_win.winfo_exists():
+            return
+        win = tk.Toplevel(self.root)
+        win.wm_overrideredirect(True)
+        win.attributes("-topmost", True)
+        c = tk.Canvas(
+            win, width=302, height=162,
+            bg="#14181f", highlightthickness=2, highlightbackground="#ffffff", cursor="fleur"
+        )
+        c.pack()
+        c.bind("<ButtonPress-1>", self._on_pip_click_or_drag)
+        c.bind("<B1-Motion>", self._on_pip_click_or_drag)
+        c.bind("<Button-3>", lambda e: self.reset_zoom())
+
+        self._pip_bg_id = c.create_image(0, 0, anchor="nw")
+        self._pip_box_id = c.create_rectangle(10, 10, 144, 81, outline="#ffffff", width=2)
+        c.create_rectangle(288, 0, 302, 162, fill="#1e293b", outline="#475569")
+        self._pip_bar_id = c.create_rectangle(290, 81, 300, 162, fill="#0078d7", outline="")
+
+        self._zoom_pip_win = win
+        self.zoom_pip = c
+        self._pip_photo = None
+        self._last_pip_snap = 0.0
+
+    def _refresh_pip_once(self, force=False):
+        if self.current_index < 0:
+            return
+        now = time.time()
+        if not force and (now - getattr(self, "_last_pip_snap", 0.0) < 1.5):
+            return
+        self._last_pip_snap = now
+        try:
+            import tempfile
+            tmp_png = os.path.join(tempfile.gettempdir(), f"hrishi_vlc_pip_{os.getpid()}.png")
+            self.player.command("screenshot-to-file", tmp_png.replace("\\", "/"), "video")
+            if os.path.exists(tmp_png) and os.path.getsize(tmp_png) > 100:
+                if HAS_PIL:
+                    im = Image.open(tmp_png).resize((288, 162), Image.Resampling.BILINEAR)
+                    new_photo = ImageTk.PhotoImage(im)
+                else:
+                    raw_img = tk.PhotoImage(file=tmp_png)
+                    iw = max(1, raw_img.width())
+                    sub = max(1, round(iw / 288.0))
+                    new_photo = raw_img.subsample(sub, sub)
+                self.zoom_pip.itemconfig(self._pip_bg_id, image=new_photo)
+                self._pip_photo = new_photo
+        except Exception:
+            pass
+
+    def _on_pip_click_or_drag(self, event):
+        w, h = 288.0, 162.0
+        if event.x >= 288:
+            ratio = 1.0 - max(0.0, min(1.0, event.y / h))
+            self.zoom_level = round(ratio * 2.0, 2)
+            self.player.set_prop("video-zoom", self.zoom_level)
+            if self.zoom_level <= 0.02:
+                self.reset_zoom()
+            else:
+                self._update_zoom_pip(force_snap=False)
+            return
+
+        if self.zoom_level <= 0.01:
+            return
+        scale = 2.0 ** self.zoom_level
+        max_pan = 0.5 * (scale - 1.0) / scale
+        nx = max(0.0, min(1.0, event.x / w))
+        ny = max(0.0, min(1.0, event.y / h))
+        self.pan_x = max(-max_pan, min(max_pan, (0.5 - nx) * 2.0 * max_pan))
+        self.pan_y = max(-max_pan, min(max_pan, (0.5 - ny) * 2.0 * max_pan))
+        self.player.set_prop("video-pan-x", self.pan_x)
+        self.player.set_prop("video-pan-y", self.pan_y)
+        self._update_zoom_pip(force_snap=False)
+
+    def _update_zoom_pip(self, force_snap=False):
+        if not getattr(self, "interactive_zoom_enabled", False) or self.zoom_level <= 0.02 or self.root.state() == "iconic":
+            if getattr(self, "_zoom_pip_win", None) is not None and self._zoom_pip_win.winfo_exists():
+                self._zoom_pip_win.withdraw()
+            return
+
+        self._ensure_zoom_pip()
+        self._refresh_pip_once(force=force_snap)
+        self.video_frame.update_idletasks()
+        vx = self.video_frame.winfo_rootx() + 10
+        vy = self.video_frame.winfo_rooty() + 10
+        if self._zoom_pip_win.state() != "normal":
+            self._zoom_pip_win.wm_geometry(f"302x162+{vx}+{vy}")
+            self._zoom_pip_win.deiconify()
+            self._zoom_pip_win.lift()
+
+        c = self.zoom_pip
+        w, h = 288.0, 162.0
+        scale = 2.0 ** self.zoom_level
+        box_w = max(18.0, w / scale)
+        box_h = max(12.0, h / scale)
+        max_pan = max(0.0001, 0.5 * (scale - 1.0) / scale)
+        norm_x = 0.5 - (self.pan_x / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
+        norm_y = 0.5 - (self.pan_y / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
+        cx = max(box_w / 2, min(w - box_w / 2, norm_x * w))
+        cy = max(box_h / 2, min(h - box_h / 2, norm_y * h))
+        c.coords(self._pip_box_id, cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2)
+
+        fill_y = h * (1.0 - min(1.0, self.zoom_level / 2.0))
+        c.coords(self._pip_bar_id, 290, fill_y, 300, h)
 
     def _on_mouse_wheel(self, event):
-        delta = event.delta if hasattr(event, "delta") and event.delta != 0 else (120 if getattr(event, "num", 0) == 4 else -120)
-        self.set_zoom_exact(self.zoom_level + (0.15 if delta > 0 else -0.15))
+        pass
 
     def _adjust_zoom(self, delta):
         self.set_zoom_exact(self.zoom_level + delta)
@@ -1030,15 +1149,18 @@ class HrishikeshVideoPlayer:
         self.pan_y = max(-max_pan, min(max_pan, self.pan_y + dy / max(1.0, scale * 0.5)))
         self.player.set_prop("video-pan-x", self.pan_x)
         self.player.set_prop("video-pan-y", self.pan_y)
+        self._update_zoom_pip(force_snap=False)
 
     def reset_zoom(self):
         self.zoom_level = 0.0
         self.pan_x = 0.0
         self.pan_y = 0.0
+        self.interactive_zoom_enabled = False
         self.player.set_prop("video-zoom", 0.0)
         self.player.set_prop("video-pan-x", 0.0)
         self.player.set_prop("video-pan-y", 0.0)
-        self.player.command("show-text", "Fit to Window (1.0x)", 1200)
+        self._update_zoom_pip(force_snap=False)
+        self.player.command("show-text", "Fit to Window (1:1 Original)", 1200)
     def toggle_fullscreen(self):
         self.is_fullscreen = not self.is_fullscreen
         self.root.attributes("-fullscreen", self.is_fullscreen)
