@@ -359,7 +359,7 @@ class HrishikeshVideoPlayer:
 
         if initial_files:
             if len(initial_files) == 1:
-                self._load_single_file_with_folder(initial_files[0])
+                self.root.after(80, lambda p=initial_files[0]: self._load_single_file_with_folder(p))
             else:
                 self.current_folder = None
                 self.add_to_playlist(initial_files, auto_play=True)
@@ -645,7 +645,7 @@ class HrishikeshVideoPlayer:
                     subs.append(p)
         if videos:
             if len(videos) == 1 and not any(os.path.isdir(p.strip()) for p in paths):
-                self._load_single_file_with_folder(videos[0])
+                self.root.after(80, lambda p=videos[0]: self._load_single_file_with_folder(p))
             else:
                 self.current_folder = None
                 self.add_to_playlist(videos, auto_play=(self.current_index == -1))
@@ -657,7 +657,7 @@ class HrishikeshVideoPlayer:
         if not paths:
             return
         if len(paths) == 1:
-            self._load_single_file_with_folder(paths[0])
+            self.root.after(80, lambda p=paths[0]: self._load_single_file_with_folder(p))
         else:
             self.current_folder = None
             self.add_to_playlist(paths, auto_play=(self.current_index == -1))
@@ -1215,7 +1215,7 @@ if __name__ == "__main__":
         root.mainloop()
     except Exception:
         import traceback
-        with open("player_error.txt", "w", encoding="utf-8") as f:
+        with open(os.path.join(__import__("tempfile").gettempdir(), "hrishikesh_player_error.txt"), "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
 
 
