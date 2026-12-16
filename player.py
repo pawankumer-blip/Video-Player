@@ -352,7 +352,8 @@ class HrishikeshVideoPlayer:
 
         self._build_menu()
         self._build_ui()
-        self._init_mpv()
+        self.root.update_idletasks()
+        self.root.after(10, self._init_mpv)
         self._bind_shortcuts()
         self._setup_drag_and_drop()
 
