@@ -829,10 +829,6 @@ class HrishikeshVideoPlayer:
         self.player.command("loadfile", filepath, "replace")
         self.player.set_prop("pause", False)
         self.player.set_prop("speed", self.current_speed)
-        try:
-            self.player.set_prop("lavfi-complex", "")
-        except Exception:
-            pass
         self.reset_zoom()
         self.is_paused = False
         self.sub_visible = True
@@ -1029,10 +1025,12 @@ class HrishikeshVideoPlayer:
             self.player.set_prop("video-zoom", 0.0)
             self.player.set_prop("video-pan-x", 0.0)
             self.player.set_prop("video-pan-y", 0.0)
-            try:
-                self.player.set_prop("lavfi-complex", "")
-            except Exception:
-                pass
+            if getattr(self, "_lavfi_active", False):
+                self._lavfi_active = False
+                try:
+                    self.player.set_prop("lavfi-complex", "")
+                except Exception:
+                    pass
             self._update_zoom_pip()
             return
 
@@ -1076,16 +1074,19 @@ class HrishikeshVideoPlayer:
             )
             try:
                 self.player.set_prop("lavfi-complex", graph)
+                self._lavfi_active = True
             except Exception:
                 # Fallback to standard GPU zoom if a specific codec rejects lavfi-complex
                 self.player.set_prop("video-zoom", self.zoom_level)
                 self.player.set_prop("video-pan-x", self.pan_x)
                 self.player.set_prop("video-pan-y", self.pan_y)
         else:
-            try:
-                self.player.set_prop("lavfi-complex", "")
-            except Exception:
-                pass
+            if getattr(self, "_lavfi_active", False):
+                self._lavfi_active = False
+                try:
+                    self.player.set_prop("lavfi-complex", "")
+                except Exception:
+                    pass
 
         self._update_zoom_pip()
 
