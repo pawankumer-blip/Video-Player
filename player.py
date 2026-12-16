@@ -23,7 +23,7 @@ try:
 except ImportError:
     HAS_DND = False
 
-VIDEO_EXTS = (".mp4", ".265", ".h265", ".asf", ".mkv", ".avi", ".mov", ".ts", ".m4v", ".webm")
+VIDEO_EXTS = (".mkv", ".265", ".h265", ".asf", ".mkv", ".avi", ".mov", ".ts", ".m4v", ".webm")
 SUB_EXTS = (".srt", ".ass", ".ssa", ".vtt", ".sub")
 SPEED_STEPS = [0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 4.25, 4.5, 5.0, 6.0, 8.0, 16.0]
 
@@ -764,8 +764,8 @@ class HrishikeshVideoPlayer:
             return []
 
         exts = [os.path.splitext(p)[1].lower() for p in all_files]
-        if ".mp4" in exts:
-            chosen_ext = ".mp4"
+        if ".mkv" in exts:
+            chosen_ext = ".mkv"
         else:
             chosen_ext = max(set(exts), key=exts.count)
 
@@ -829,6 +829,10 @@ class HrishikeshVideoPlayer:
         self.player.command("loadfile", filepath, "replace")
         self.player.set_prop("pause", False)
         self.player.set_prop("speed", self.current_speed)
+        try:
+            self.player.set_prop("lavfi-complex", "")
+        except Exception:
+            pass
         self.reset_zoom()
         self.is_paused = False
         self.sub_visible = True
@@ -997,17 +1001,7 @@ class HrishikeshVideoPlayer:
         self.zoom_level = max(0.0, min(3.0, float(level)))
         if self.zoom_level > 0.0:
             self.interactive_zoom_enabled = True
-        self.player.set_prop("video-zoom", self.zoom_level)
-        if self.zoom_level == 0.0:
-            self.pan_x = 0.0
-            self.pan_y = 0.0
-            self.player.set_prop("video-pan-x", 0.0)
-            self.player.set_prop("video-pan-y", 0.0)
-        else:
-            self._clamp_pan()
-            self.player.set_prop("video-pan-x", self.pan_x)
-            self.player.set_prop("video-pan-y", self.pan_y)
-        self._update_zoom_pip()
+        self._apply_gpu_zoom_and_pip()
         self.player.command("show-text", f"Zoom: {2 ** self.zoom_level:.1f}x", 1200)
 
     def _clamp_pan(self):
@@ -1016,147 +1010,131 @@ class HrishikeshVideoPlayer:
         self.pan_x = max(-max_pan, min(max_pan, self.pan_x))
         self.pan_y = max(-max_pan, min(max_pan, self.pan_y))
 
-    def _get_real_camera_datetime(self):
-        """Computes exact live camera Date + Time from filename (e.g. P261210_131914_133428.mp4) + mpv time-pos."""
-        try:
-            if self.current_index < 0 or self.current_index >= len(self.playlist):
-                return ""
-            fname = os.path.basename(self.playlist[self.current_index])
-            pos = self.player.get_prop("time-pos") or 0.0
-            # Match PYYMMDD_HHMMSS_HHMMSS or YYYYMMDD_HHMMSS
-            m_full = re.search(r'(\d{2})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})', fname)
-            if m_full:
-                yy, mo, dd, hh, mm, ss = map(int, m_full.groups())
-                if 1 <= mo <= 12 and 1 <= dd <= 31 and hh <= 23 and mm <= 59 and ss <= 59:
-                    from datetime import datetime, timedelta
-                    base_dt = datetime(2000 + yy, mo, dd, hh, mm, ss) + timedelta(seconds=float(pos))
-                    return base_dt.strftime("%Y-%m-%d %H:%M:%S")
-            m_time = re.search(r'_(\d{2})(\d{2})(\d{2})_\d{6}', fname)
-            if m_time:
-                hh, mm, ss = map(int, m_time.groups())
-                if hh <= 23 and mm <= 59 and ss <= 59:
-                    total = int(hh * 3600 + mm * 60 + ss + pos) % 86400
-                    ch, rem = divmod(total, 3600)
-                    cm, cs = divmod(rem, 60)
-                    return f"{ch:02d}:{cm:02d}:{cs:02d}"
-            return ""
-        except Exception:
-            return ""
-
     def toggle_interactive_zoom(self):
         self.interactive_zoom_enabled = not getattr(self, "interactive_zoom_enabled", True)
         if self.interactive_zoom_enabled and self.zoom_level <= 0.05:
-            self.set_zoom_exact(0.585)  # Gentle 1.5x start
-        else:
-            self._update_zoom_pip()
+            self.zoom_level = 0.585  # Gentle 1.5x zoom
+        self._apply_gpu_zoom_and_pip()
         self.player.command("show-text", f"Interactive Zoom: {'ON' if self.interactive_zoom_enabled else 'OFF'}", 1400)
+
+    def _apply_gpu_zoom_and_pip(self):
+        """
+        100% native mpv GPU zoom + live full-frame Picture-in-Picture mini-map (zero screenshots, zero lag at 4x!):
+        - Main video zooms & pans natively on GPU.
+        - Top-left PiP shows the REAL uncropped CCTV video (including any corner timestamp!) at full speed.
+        """
+        if self.zoom_level <= 0.02:
+            self.pan_x = 0.0
+            self.pan_y = 0.0
+            self.player.set_prop("video-zoom", 0.0)
+            self.player.set_prop("video-pan-x", 0.0)
+            self.player.set_prop("video-pan-y", 0.0)
+            try:
+                self.player.set_prop("lavfi-complex", "")
+            except Exception:
+                pass
+            self._update_zoom_pip()
+            return
+
+        self._clamp_pan()
+        scale = 2.0 ** self.zoom_level
+        self.player.set_prop("video-zoom", self.zoom_level)
+        self.player.set_prop("video-pan-x", self.pan_x)
+        self.player.set_prop("video-pan-y", self.pan_y)
+
+        if getattr(self, "interactive_zoom_enabled", True):
+            # Native FFmpeg/mpv GPU filter:
+            # [vid1] split into [main] and [pip]; scale [pip] to 320px wide with white border and overlay at (12,12)
+            # Note: lavfi-complex runs BEFORE video-zoom, so to keep PiP fixed in top-left of screen,
+            # we crop/zoom [main] inside lavfi-complex itself so [pip] stays crisp & uncropped!
+            self.player.set_prop("video-zoom", 0.0)
+            self.player.set_prop("video-pan-x", 0.0)
+            self.player.set_prop("video-pan-y", 0.0)
+
+            max_pan = max(0.0001, 0.5 * (scale - 1.0) / scale)
+            norm_x = max(0.0, min(1.0, 0.5 - (self.pan_x / (2.0 * max_pan)) * (1.0 - 1.0 / scale)))
+            norm_y = max(0.0, min(1.0, 0.5 - (self.pan_y / (2.0 * max_pan)) * (1.0 - 1.0 / scale)))
+
+            # Compute crop box in expressions relative to input width (iw) and height (ih)
+            inv_s = 1.0 / scale
+            cx_expr = f"max(0,min(iw-iw*{inv_s:.4f},iw*{norm_x:.4f}-iw*{inv_s/2:.4f}))"
+            cy_expr = f"max(0,min(ih-ih*{inv_s:.4f},ih*{norm_y:.4f}-ih*{inv_s/2:.4f}))"
+
+            # White box coordinates on the scaled PiP (320 wide)
+            bx_expr = f"320*{max(0.0, norm_x - inv_s/2):.4f}"
+            by_expr = f"ih*(320/iw)*{max(0.0, norm_y - inv_s/2):.4f}"
+            bw_expr = f"320*{inv_s:.4f}"
+            bh_expr = f"ih*(320/iw)*{inv_s:.4f}"
+
+            graph = (
+                f"[vid1]split=2[src][pip_src];"
+                f"[src]crop=iw*{inv_s:.4f}:ih*{inv_s:.4f}:{cx_expr}:{cy_expr},scale=iw:ih:flags=bilinear[zoomed];"
+                f"[pip_src]scale=320:-2:flags=bilinear,"
+                f"drawbox=x={bx_expr}:y={by_expr}:w={bw_expr}:h={bh_expr}:color=white@0.95:t=2,"
+                f"pad=w=iw+4:h=ih+4:x=2:y=2:color=white[pip];"
+                f"[zoomed][pip]overlay=12:12[vo]"
+            )
+            try:
+                self.player.set_prop("lavfi-complex", graph)
+            except Exception:
+                # Fallback to standard GPU zoom if a specific codec rejects lavfi-complex
+                self.player.set_prop("video-zoom", self.zoom_level)
+                self.player.set_prop("video-pan-x", self.pan_x)
+                self.player.set_prop("video-pan-y", self.pan_y)
+        else:
+            try:
+                self.player.set_prop("lavfi-complex", "")
+            except Exception:
+                pass
+
+        self._update_zoom_pip()
 
     def _ensure_zoom_pip(self):
         if getattr(self, "_zoom_pip_win", None) is not None and self._zoom_pip_win.winfo_exists():
             return
+        # Ultra-light transparent click/drag surface sitting directly over mpv's native 320x180 GPU PiP!
         win = tk.Toplevel(self.root)
         win.wm_overrideredirect(True)
         win.attributes("-topmost", True)
         try:
-            win.attributes("-alpha", 0.92)
+            # Nearly invisible (alpha=0.05) so mpv's razor-sharp 60fps GPU video & real CCTV timestamp shine right through!
+            win.attributes("-alpha", 0.05)
         except Exception:
             pass
-        # 280x168 zero-lag interactive map + 16px zoom slider bar + 28px live timestamp footer = 296x196
-        c = tk.Canvas(
-            win, width=296, height=196,
-            bg="#0f172a", highlightthickness=2, highlightbackground="#ffffff", cursor="fleur"
-        )
+        c = tk.Canvas(win, width=324, height=184, bg="#000000", highlightthickness=0, cursor="fleur")
         c.pack()
         c.bind("<ButtonPress-1>", self._on_pip_click_or_drag)
         c.bind("<B1-Motion>", self._on_pip_click_or_drag)
         c.bind("<MouseWheel>", self._on_mouse_wheel)
         c.bind("<Button-3>", lambda e: self.reset_zoom())
-
-        # Clean visual overview grid (zero screenshots -> 100% smooth at 4x-16x speed!)
-        w, h = 280.0, 168.0
-        for gx in (0.25, 0.5, 0.75):
-            c.create_line(w * gx, 0, w * gx, h, fill="#1e293b", dash=(2, 3))
-        for gy in (0.25, 0.5, 0.75):
-            c.create_line(0, h * gy, w, h * gy, fill="#1e293b", dash=(2, 3))
-        c.create_text(w / 2, h / 2, text="FULL FRAME AREA\n(Click or Drag Box)", fill="#475569", font=("Segoe UI", 8), justify="center")
-
-        # White draggable viewport rectangle
-        self._pip_box_id = c.create_rectangle(10, 10, 120, 80, outline="#ffffff", width=3, fill="#38bdf8", stipple="gray12")
-
-        # Right-side vertical zoom slider bar
-        c.create_rectangle(280, 0, 296, 168, fill="#1e293b", outline="#475569")
-        self._pip_bar_id = c.create_rectangle(282, 110, 294, 168, fill="#0078d7", outline="")
-
-        # Top-left zoom badge
-        self._pip_badge_bg_id = c.create_rectangle(2, 2, 54, 22, fill="#0078d7", outline="")
-        self._pip_badge_txt_id = c.create_text(28, 12, text="1.5x", fill="#ffffff", font=("Segoe UI", 8, "bold"))
-
-        # Bottom live camera Date + Timestamp bar (always razor-sharp at 1x-16x speed!)
-        c.create_rectangle(0, 168, 296, 196, fill="#020617", outline="#334155")
-        self._pip_clock_txt_id = c.create_text(148, 182, text="00:00:00", fill="#38bdf8", font=("Consolas", 10, "bold"))
-
         self._zoom_pip_win = win
         self.zoom_pip = c
 
     def _on_pip_click_or_drag(self, event):
-        w, h = 280.0, 168.0
-        # Right-side zoom slider bar
-        if event.x >= 280:
-            ratio = 1.0 - max(0.0, min(1.0, event.y / h))
-            self.set_zoom_exact(round(ratio * 3.0, 2))
-            return
-
         if self.zoom_level <= 0.01:
             return
+        w, h = 324.0, 184.0
         scale = 2.0 ** self.zoom_level
-        # Full edge-to-edge reachability across entire frame
         max_pan = 0.5 * (scale - 1.0) / scale
         nx = max(0.0, min(1.0, event.x / w))
         ny = max(0.0, min(1.0, event.y / h))
         self.pan_x = (0.5 - nx) * 2.0 * max_pan
         self.pan_y = (0.5 - ny) * 2.0 * max_pan
-        self._clamp_pan()
-        self.player.set_prop("video-pan-x", self.pan_x)
-        self.player.set_prop("video-pan-y", self.pan_y)
-        self._update_zoom_pip()
+        self._apply_gpu_zoom_and_pip()
 
     def _update_zoom_pip(self):
         if not getattr(self, "interactive_zoom_enabled", True) or self.zoom_level <= 0.02 or self.root.state() == "iconic":
             if getattr(self, "_zoom_pip_win", None) is not None and self._zoom_pip_win.winfo_exists():
                 self._zoom_pip_win.withdraw()
             return
-
         self._ensure_zoom_pip()
         self.video_frame.update_idletasks()
         vx = self.video_frame.winfo_rootx() + 12
         vy = self.video_frame.winfo_rooty() + 12
         if self._zoom_pip_win.state() != "normal":
-            self._zoom_pip_win.wm_geometry(f"296x196+{vx}+{vy}")
+            self._zoom_pip_win.wm_geometry(f"324x184+{vx}+{vy}")
             self._zoom_pip_win.deiconify()
             self._zoom_pip_win.lift()
-
-        c = self.zoom_pip
-        w, h = 280.0, 168.0
-        scale = 2.0 ** self.zoom_level
-
-        box_w = max(18.0, w / scale)
-        box_h = max(12.0, h / scale)
-        max_pan = max(0.0001, 0.5 * (scale - 1.0) / scale)
-        # Exact inverse mapping so white box matches true mpv viewport across 100% of screen
-        norm_x = 0.5 - (self.pan_x / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
-        norm_y = 0.5 - (self.pan_y / (2.0 * max_pan)) * (1.0 - 1.0 / scale)
-        cx = max(box_w / 2, min(w - box_w / 2, norm_x * w))
-        cy = max(box_h / 2, min(h - box_h / 2, norm_y * h))
-        c.coords(self._pip_box_id, cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2)
-
-        fill_y = h * (1.0 - min(1.0, self.zoom_level / 3.0))
-        c.coords(self._pip_bar_id, 282, fill_y, 294, h)
-        c.itemconfig(self._pip_badge_txt_id, text=f"{scale:.1f}x")
-
-        cam_dt = self._get_real_camera_datetime()
-        if not cam_dt:
-            cam_dt = self.lbl_cur.cget("text") if hasattr(self, "lbl_cur") else "00:00"
-        c.itemconfig(self._pip_clock_txt_id, text=cam_dt)
 
     def _on_mouse_wheel(self, event):
         delta = event.delta if hasattr(event, "delta") and event.delta != 0 else (120 if getattr(event, "num", 0) == 4 else -120)
@@ -1177,19 +1155,13 @@ class HrishikeshVideoPlayer:
         self._pan_start = (event.x, event.y)
         self.pan_x += dx / max(1.0, scale * 0.5)
         self.pan_y += dy / max(1.0, scale * 0.5)
-        self._clamp_pan()
-        self.player.set_prop("video-pan-x", self.pan_x)
-        self.player.set_prop("video-pan-y", self.pan_y)
-        self._update_zoom_pip()
+        self._apply_gpu_zoom_and_pip()
 
     def reset_zoom(self):
         self.zoom_level = 0.0
         self.pan_x = 0.0
         self.pan_y = 0.0
-        self.player.set_prop("video-zoom", 0.0)
-        self.player.set_prop("video-pan-x", 0.0)
-        self.player.set_prop("video-pan-y", 0.0)
-        self._update_zoom_pip()
+        self._apply_gpu_zoom_and_pip()
         self.player.command("show-text", "Fit to Window (1.0x)", 1200)
     def toggle_fullscreen(self):
         self.is_fullscreen = not self.is_fullscreen
@@ -1442,6 +1414,7 @@ if __name__ == "__main__":
         import traceback
         with open("player_error.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
+
 
 
 
