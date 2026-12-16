@@ -31,7 +31,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HrishikeshVideoPlayer-Windows
-          path: dist/*.exe
+          path: dist/
           if-no-files-found: error
 
   build-linux:
