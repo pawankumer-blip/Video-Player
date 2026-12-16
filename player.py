@@ -23,7 +23,7 @@ try:
 except ImportError:
     HAS_DND = False
 
-VIDEO_EXTS = (".mkv", ".265", ".h265", ".asf", ".mkv", ".avi", ".mov", ".ts", ".m4v", ".webm")
+VIDEO_EXTS = (".mp4", ".265", ".h265", ".asf", ".mp4", ".avi", ".mov", ".ts", ".m4v", ".webm")
 SUB_EXTS = (".srt", ".ass", ".ssa", ".vtt", ".sub")
 SPEED_STEPS = [0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 4.25, 4.5, 5.0, 6.0, 8.0, 16.0]
 
@@ -1415,6 +1415,7 @@ if __name__ == "__main__":
         import traceback
         with open("player_error.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
+
 
 
 
