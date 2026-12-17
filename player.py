@@ -184,7 +184,7 @@ class MpvIpcController:
             "--demuxer-max-bytes=500M",
             "--demuxer-max-back-bytes=500M",
             "--vo=gpu,direct3d,x11,sdl",
-            "--keepaspect=yes",
+            "--keepaspect=yes", "--sid=no",
             "--panscan=0.0",
             "--input-vo-keyboard=no",
             "--input-cursor=yes",
@@ -1217,6 +1217,7 @@ if __name__ == "__main__":
         import traceback
         with open(os.path.join(__import__("tempfile").gettempdir(), "hrishikesh_player_error.txt"), "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
+
 
 
 
