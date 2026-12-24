@@ -1189,7 +1189,7 @@ class HrishikeshVideoPlayer:
             if pos is None:
                 return
             self.rec_start_pos = float(pos)
-            ts = datetime.datetime.now().strftime("%
+            ts = datetime.datetime.now().strftime("%")
     def show_about_dialog(self):
         messagebox.showinfo(
             "About Hrishikesh Video Player",
