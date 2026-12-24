@@ -1217,7 +1217,7 @@ class HrishikeshVideoPlayer:
             else:
                 self.status_var.set(f"Record failed: {res.get('error', 'unknown error')}")
 
-       def toggle_loop(self):
+    def toggle_loop(self):
         modes = ["all", "off", "one"]
         self.loop_mode = modes[(modes.index(self.loop_mode) + 1) % len(modes)]
         if self.loop_mode == "off":
