@@ -27,7 +27,6 @@ VIDEO_EXTS = (".mp4", ".265", ".h265", ".asf", ".mkv", ".avi", ".mov", ".ts", ".
 SUB_EXTS = (".srt", ".ass", ".ssa", ".vtt", ".sub")
 SPEED_STEPS = [0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 4.25, 4.5, 5.0, 6.0, 8.0, 16.0]
 
-
 def _find_mpv_exe():
     exe_name = "mpv.exe" if os.name == "nt" else "mpv"
     meipass = getattr(sys, "_MEIPASS", None)
@@ -41,21 +40,17 @@ def _find_mpv_exe():
             return p
     return shutil.which("mpv") or exe_name
 
-
 MPV_EXE = _find_mpv_exe()
-
 
 def get_pictures_dir():
     base = os.path.join(os.path.expanduser("~"), "Pictures", "Hrishikesh Snapshots")
     os.makedirs(base, exist_ok=True)
     return base
 
-
 def get_videos_dir():
     base = os.path.join(os.path.expanduser("~"), "Videos", "Hrishikesh_Recordings")
     os.makedirs(base, exist_ok=True)
     return base
-
 
 def format_time(seconds, show_ms=True):
     if seconds is None or seconds < 0:
@@ -73,7 +68,6 @@ def format_time(seconds, show_ms=True):
         return f"{h:02d}:{m:02d}:{s:02d}"
     return f"{m:02d}:{s:02d}"
 
-
 def parse_timecode(tc_str):
     parts = tc_str.strip().split(":")
     try:
@@ -87,14 +81,12 @@ def parse_timecode(tc_str):
         return None
     return None
 
-
 def pick_files_native():
     if platform.system() == "Linux":
         try:
             res = subprocess.run(
                 ["zenity", "--file-selection", "--multiple", "--separator=|", "--title=Select Video Files"],
-                capture_output=True,
-                text=True,
+                capture_output=True, text=True,
             )
             if res.returncode == 0 and res.stdout.strip():
                 return [p for p in res.stdout.strip().split("|") if p]
@@ -108,20 +100,12 @@ def pick_files_native():
     )
     return list(files)
 
-
 def pick_subtitle_native():
     if platform.system() == "Linux":
         try:
             res = subprocess.run(
-                [
-                    "zenity",
-                    "--file-selection",
-                    "--title=Select Subtitle File",
-                    "--file-filter=Subtitle Files | *.srt *.ass *.ssa *.vtt *.sub",
-                    "--file-filter=All Files | *",
-                ],
-                capture_output=True,
-                text=True,
+                ["zenity", "--file-selection", "--title=Select Subtitle File", "--file-filter=Subtitle Files | *.srt *.ass *.ssa *.vtt *.sub", "--file-filter=All Files | *"],
+                capture_output=True, text=True,
             )
             if res.returncode == 0 and res.stdout.strip():
                 return res.stdout.strip()
@@ -129,20 +113,12 @@ def pick_subtitle_native():
                 return None
         except FileNotFoundError:
             pass
-    return filedialog.askopenfilename(
-        title="Select Subtitle File",
-        filetypes=[("Subtitle Files", "*.srt *.ass *.ssa *.vtt *.sub"), ("All Files", "*.*")],
-    ) or None
-
+    return filedialog.askopenfilename(title="Select Subtitle File", filetypes=[("Subtitle Files", "*.srt *.ass *.ssa *.vtt *.sub"), ("All Files", "*.*")]) or None
 
 def pick_folder_native():
     if platform.system() == "Linux":
         try:
-            res = subprocess.run(
-                ["zenity", "--file-selection", "--directory", "--title=Select Video Folder"],
-                capture_output=True,
-                text=True,
-            )
+            res = subprocess.run(["zenity", "--file-selection", "--directory", "--title=Select Video Folder"], capture_output=True, text=True)
             if res.returncode == 0 and res.stdout.strip():
                 return res.stdout.strip()
             if res.returncode == 1:
@@ -151,7 +127,6 @@ def pick_folder_native():
             pass
     return filedialog.askdirectory(title="Select Video Folder") or None
 
-
 class MpvIpcController:
     def __init__(self, wid, slot_id=0):
         self.wid = wid
@@ -159,11 +134,7 @@ class MpvIpcController:
         self.proc = None
         self.req_id = 1
         self.lock = threading.Lock()
-        self.ipc_path = (
-            rf"\\.\pipe\hrishikesh_mpv_{os.getpid()}_{slot_id}"
-            if os.name == "nt"
-            else f"/tmp/hrishikesh_mpv_{os.getpid()}_{slot_id}.sock"
-        )
+        self.ipc_path = rf"\\.\pipe\hrishikesh_mpv_{os.getpid()}_{slot_id}" if os.name == "nt" else f"/tmp/hrishikesh_mpv_{os.getpid()}_{slot_id}.sock"
         self._start_mpv()
 
     def _start_mpv(self):
@@ -174,43 +145,18 @@ class MpvIpcController:
                 pass
 
         cmd = [
-            MPV_EXE,
-            f"--wid={self.wid}",
-            f"--input-ipc-server={self.ipc_path}",
-            "--idle=yes",
-            "--keep-open=yes",
-            "--osc=no",
-            "--input-default-bindings=no",
-            "--cache=yes",
-            "--demuxer-max-bytes=300M",
-            "--demuxer-max-back-bytes=300M",
-            "--vo=gpu,direct3d,x11,sdl",
-            "--keepaspect=yes",
-            "--sid=no",
-            "--panscan=0.0",
-            "--input-vo-keyboard=no",
-            "--input-cursor=yes",
-            "--hr-seek=yes",
-            "--hr-seek-framedrop=no",
-            "--demuxer-lavf-o=analyzeduration=10000000,probesize=10000000",
-            "--hwdec=no",
-            "--vd-lavc-show-all=yes",
-            "--sub-auto=fuzzy",
-            "--sub-font-size=42",
-            "--screenshot-format=jpg",
-            "--screenshot-jpeg-quality=95",
-            "--osd-align-x=right",
-            "--osd-align-y=top",
-            "--osd-font-size=50",
+            MPV_EXE, f"--wid={self.wid}", f"--input-ipc-server={self.ipc_path}",
+            "--idle=yes", "--keep-open=yes", "--osc=no", "--input-default-bindings=no",
+            "--cache=yes", "--demuxer-max-bytes=300M", "--demuxer-max-back-bytes=300M",
+            "--vo=gpu,direct3d,x11,sdl", "--keepaspect=yes", "--sid=no", "--panscan=0.0",
+            "--input-vo-keyboard=no", "--input-cursor=yes", "--hr-seek=yes", "--hr-seek-framedrop=no",
+            "--demuxer-lavf-o=analyzeduration=10000000,probesize=10000000", "--hwdec=no",
+            "--vd-lavc-show-all=yes", "--sub-auto=fuzzy", "--sub-font-size=42",
+            "--screenshot-format=jpg", "--screenshot-jpeg-quality=95",
+            "--osd-align-x=right", "--osd-align-y=top", "--osd-font-size=50",
         ]
         cflags = 0x08000000 if os.name == "nt" else 0
-        self.proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=cflags,
-        )
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=cflags)
         for _ in range(80):
             if os.path.exists(self.ipc_path):
                 break
@@ -219,23 +165,10 @@ class MpvIpcController:
     def _send_win_pipe(self, raw_bytes):
         import ctypes
         from ctypes import wintypes
-
         kernel32 = ctypes.windll.kernel32
-        GENERIC_READ = 0x80000000
-        GENERIC_WRITE = 0x40000000
-        OPEN_EXISTING = 3
         INVALID_HANDLE = wintypes.HANDLE(-1).value
-
         kernel32.CreateFileW.restype = wintypes.HANDLE
-        handle = kernel32.CreateFileW(
-            self.ipc_path,
-            GENERIC_READ | GENERIC_WRITE,
-            0,
-            None,
-            OPEN_EXISTING,
-            0,
-            None,
-        )
+        handle = kernel32.CreateFileW(self.ipc_path, 0x80000000 | 0x40000000, 0, None, 3, 0, None)
         if handle == INVALID_HANDLE:
             return {}
         try:
@@ -263,13 +196,12 @@ class MpvIpcController:
             try:
                 if os.name == "nt":
                     return self._send_win_pipe(raw)
-                else:
-                    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-                        s.settimeout(0.25)
-                        s.connect(self.ipc_path)
-                        s.sendall(raw)
-                        data = s.recv(4096).splitlines()[0]
-                        return json.loads(data.decode("utf-8"))
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                    s.settimeout(0.25)
+                    s.connect(self.ipc_path)
+                    s.sendall(raw)
+                    data = s.recv(4096).splitlines()[0]
+                    return json.loads(data.decode("utf-8"))
             except Exception:
                 return {}
 
@@ -277,8 +209,7 @@ class MpvIpcController:
         return self._send({"command": list(args)})
 
     def get_prop(self, name):
-        res = self._send({"command": ["get_property", name]})
-        return res.get("data")
+        return self._send({"command": ["get_property", name]}).get("data")
 
     def set_prop(self, name, val):
         return self._send({"command": ["set_property", name, val]})
@@ -300,7 +231,6 @@ class MpvIpcController:
             except Exception:
                 pass
 
-
 class HrishikeshVideoPlayer:
     def __init__(self, root, initial_files=None):
         self.root = root
@@ -312,14 +242,10 @@ class HrishikeshVideoPlayer:
             pass
         self.root.minsize(860, 540)
         self.root.configure(bg="#121417")
-
         self._set_app_icon()
 
         if not os.path.exists(MPV_EXE) and shutil.which(MPV_EXE) is None:
-            messagebox.showerror(
-                "MPV Engine Missing",
-                f"Could not find mpv executable ({MPV_EXE}).\n\nLinux Mint fix: sudo apt install mpv",
-            )
+            messagebox.showerror("MPV Engine Missing", f"Could not find mpv executable ({MPV_EXE}).\n\nLinux Mint fix: sudo apt install mpv")
             self.root.destroy()
             return
 
@@ -385,11 +311,7 @@ class HrishikeshVideoPlayer:
     def _find_asset(self, filename):
         meipass = getattr(sys, "_MEIPASS", None)
         here = os.path.dirname(os.path.abspath(__file__))
-        for p in (
-            os.path.join(meipass, filename) if meipass else "",
-            os.path.join(here, filename),
-            os.path.expanduser(f"~/Desktop/{filename}"),
-        ):
+        for p in (os.path.join(meipass, filename) if meipass else "", os.path.join(here, filename), os.path.expanduser(f"~/Desktop/{filename}")):
             if p and os.path.exists(p):
                 return p
         return None
@@ -409,7 +331,6 @@ class HrishikeshVideoPlayer:
 
     def _build_menu(self):
         self.menubar = tk.Menu(self.root, bg="#f0f0f0", fg="#1f2937", activebackground="#0078d7", activeforeground="#ffffff")
-
         media_menu = tk.Menu(self.menubar, tearoff=0, bg="#ffffff", fg="#1f2937", activebackground="#0078d7", activeforeground="#ffffff")
         media_menu.add_command(label="Open File(s)...          Ctrl+O", command=self.open_files)
         media_menu.add_command(label="Open Folder...           Ctrl+F", command=self.open_folder)
@@ -452,7 +373,6 @@ class HrishikeshVideoPlayer:
         help_menu.add_separator()
         help_menu.add_command(label="About Hrishikesh Video Player", command=self.show_about_dialog)
         self.menubar.add_cascade(label="Help", menu=help_menu)
-
         self.root.config(menu=self.menubar)
 
     def _build_ui(self):
@@ -462,24 +382,17 @@ class HrishikeshVideoPlayer:
         self.grid_container = tk.Frame(self.body, bg="#000000")
         self.grid_container.pack(side="left", fill="both", expand=True)
 
-        self.tile_wrappers = []
-        self.tile_headers = []
-        self.tile_labels = []
-        self.video_frames = []
-
+        self.tile_wrappers, self.tile_headers, self.tile_labels, self.video_frames = [], [], [], []
         for i in range(4):
             wrap = tk.Frame(self.grid_container, bg="#000000", highlightthickness=2, highlightbackground="#0078d7" if i == 0 else "#1e293b")
             hdr = tk.Frame(wrap, bg="#1e293b", height=20)
             lbl = tk.Label(hdr, text=f"CAM {i + 1}: Empty", font=("Segoe UI", 8, "bold"), bg="#1e293b", fg="#e2e8f0", anchor="w", padx=6)
             lbl.pack(side="left", fill="x", expand=True)
-
             vframe = tk.Frame(wrap, bg="#000000")
             vframe.pack(fill="both", expand=True)
-
             for widget in (wrap, hdr, lbl, vframe):
                 widget.bind("<Button-1>", lambda e, idx=i: self._select_tile(idx))
                 widget.bind("<Double-Button-1>", lambda e, idx=i: self._on_tile_double_click(idx))
-
             self.tile_wrappers.append(wrap)
             self.tile_headers.append(hdr)
             self.tile_labels.append(lbl)
@@ -489,7 +402,6 @@ class HrishikeshVideoPlayer:
 
         self.sidebar = tk.Frame(self.body, bg="#f0f0f0", width=290)
         self.sidebar.pack_propagate(False)
-
         sb_hdr = tk.Frame(self.sidebar, bg="#e2e8f0", padx=10, pady=8)
         sb_hdr.pack(fill="x")
         tk.Label(sb_hdr, text="Playlist", font=("Segoe UI", 10, "bold"), bg="#e2e8f0", fg="#111827").pack(side="left")
@@ -498,7 +410,6 @@ class HrishikeshVideoPlayer:
 
         list_wrap = tk.Frame(self.sidebar, bg="#f0f0f0")
         list_wrap.pack(fill="both", expand=True, padx=6, pady=6)
-
         self.listbox = tk.Listbox(list_wrap, bg="#ffffff", fg="#111827", selectbackground="#0078d7", selectforeground="#ffffff", font=("Segoe UI", 9), borderwidth=1, relief="solid", highlightthickness=0, activestyle="none")
         sb_scroll = ttk.Scrollbar(list_wrap, orient="vertical", command=self.listbox.yview)
         self.listbox.configure(yscrollcommand=sb_scroll.set)
@@ -508,22 +419,13 @@ class HrishikeshVideoPlayer:
 
         self.status_bar = tk.Frame(self.root, bg="#e5e7eb", padx=10, pady=3)
         self.status_bar.pack(fill="x", side="bottom")
-
-        tk.Label(
-            self.status_bar,
-            textvariable=self.status_var,
-            font=("Segoe UI", 9),
-            bg="#e5e7eb",
-            fg="#374151",
-            anchor="w",
-        ).pack(side="left", fill="x", expand=True)
+        tk.Label(self.status_bar, textvariable=self.status_var, font=("Segoe UI", 9), bg="#e5e7eb", fg="#374151", anchor="w").pack(side="left", fill="x", expand=True)
 
         self.controls = tk.Frame(self.root, bg="#f0f0f0", padx=12, pady=6)
         self.controls.pack(fill="x", side="bottom")
 
         t_row = tk.Frame(self.controls, bg="#f0f0f0")
         t_row.pack(fill="x", pady=(0, 6))
-
         self.lbl_cur = tk.Label(t_row, text="00:00", font=("Consolas", 9, "bold"), bg="#f0f0f0", fg="#111827", width=11, cursor="hand2")
         self.lbl_cur.pack(side="left")
         self.lbl_cur.bind("<Button-1>", lambda e: self.goto_time_dialog())
@@ -543,27 +445,22 @@ class HrishikeshVideoPlayer:
 
         b_row = tk.Frame(self.controls, bg="#f0f0f0")
         b_row.pack(fill="x")
-
         btn_style = dict(font=("Segoe UI", 9, "bold"), bg="#e2e8f0", fg="#111827", activebackground="#cbd5e1", activeforeground="#000000", relief="flat", padx=8, pady=4, bd=0)
 
         self.btn_play = tk.Button(b_row, text="\u25b6 Play", width=8, bg="#0078d7", fg="#ffffff", activebackground="#005a9e", activeforeground="#ffffff", font=("Segoe UI", 9, "bold"), relief="flat", pady=4, command=self.toggle_play)
         self.btn_play.pack(side="left", padx=(0, 5))
-
         tk.Button(b_row, text="|<", **btn_style, command=self.prev_track).pack(side="left", padx=2)
         tk.Button(b_row, text="<< -5s", **btn_style, command=lambda: self.seek_relative(-5)).pack(side="left", padx=2)
         tk.Button(b_row, text="\u23f9 Stop", **btn_style, command=self.stop_playback).pack(side="left", padx=2)
         tk.Button(b_row, text="+5s >>", **btn_style, command=lambda: self.seek_relative(5)).pack(side="left", padx=2)
         tk.Button(b_row, text=">|", **btn_style, command=self.next_track).pack(side="left", padx=2)
-
         tk.Button(b_row, text="Step >||", **btn_style, command=self.frame_step).pack(side="left", padx=(6, 2))
         tk.Button(b_row, text="\U0001f4f7 Snap", **btn_style, command=self.take_snapshot).pack(side="left", padx=2)
 
         self.btn_rec = tk.Button(b_row, text="\u23fa Rec", font=("Segoe UI", 9, "bold"), bg="#fee2e2", fg="#dc2626", relief="flat", padx=8, pady=4, bd=0, command=self.toggle_record)
         self.btn_rec.pack(side="left", padx=2)
-
         self.btn_loop = tk.Button(b_row, text="\U0001f501 All", font=("Segoe UI", 9, "bold"), bg="#16a34a", fg="#ffffff", relief="flat", padx=8, pady=4, bd=0, command=self.toggle_loop)
         self.btn_loop.pack(side="left", padx=2)
-
         self.btn_sub = tk.Button(b_row, text="\U0001f4ac Sub", **btn_style, command=self.cycle_subtitle)
         self.btn_sub.pack(side="left", padx=2)
 
@@ -578,9 +475,7 @@ class HrishikeshVideoPlayer:
         tk.Button(b_row, text="\u2630 List", **btn_style, command=self.toggle_playlist).pack(side="right", padx=2)
         self.btn_grid = tk.Button(b_row, text="\u229e Grid", **btn_style, command=self.toggle_grid_mode)
         self.btn_grid.pack(side="right", padx=2)
-
         self.vol_var = tk.IntVar(value=100)
-
     def _apply_layout(self):
         for w in self.tile_wrappers:
             w.grid_forget()
@@ -641,7 +536,7 @@ class HrishikeshVideoPlayer:
             for slot in range(4):
                 self._ensure_slot_mpv(slot)
             self._populate_grid_from_playlist()
-            self.status_var.set("2x2 Grid View Active (Click tile to select audio, Double-click to expand, Press G to exit)")
+            self.status_var.set("2x2 Grid View Active (Click tile for audio, Double-click to expand, Press G to exit)")
         else:
             self.btn_grid.config(bg="#e2e8f0", fg="#111827")
             self._apply_layout()
@@ -756,8 +651,7 @@ class HrishikeshVideoPlayer:
         self._ingest_dropped_paths(paths)
 
     def _ingest_dropped_paths(self, paths):
-        videos = []
-        subs = []
+        videos, subs = [], []
         for p in paths:
             p = p.strip()
             if os.path.isdir(p):
@@ -815,12 +709,7 @@ class HrishikeshVideoPlayer:
         if self.current_index < 0 or not self.player:
             return
         cur = self.player.get_prop("time-pos") or 0.0
-        val = simpledialog.askstring(
-            "Go To Time",
-            "Enter timestamp (MM:SS.mmm or HH:MM:SS.mmm):",
-            initialvalue=format_time(cur, show_ms=True),
-            parent=self.root,
-        )
+        val = simpledialog.askstring("Go To Time", "Enter timestamp (MM:SS.mmm or HH:MM:SS.mmm):", initialvalue=format_time(cur, show_ms=True), parent=self.root)
         if val:
             sec = parse_timecode(val)
             if sec is not None and sec >= 0:
@@ -886,7 +775,6 @@ class HrishikeshVideoPlayer:
                     all_files.append(os.path.join(dp, fn))
         if not all_files:
             return []
-
         exts = [os.path.splitext(p)[1].lower() for p in all_files]
         chosen_ext = ".mp4" if ".mp4" in exts else max(set(exts), key=exts.count)
         return [p for p in all_files if p.lower().endswith(chosen_ext)]
@@ -895,11 +783,9 @@ class HrishikeshVideoPlayer:
         filepath = os.path.abspath(filepath)
         folder = os.path.dirname(filepath)
         target_ext = os.path.splitext(filepath)[1].lower()
-
         if self.current_folder == folder and filepath in self.playlist:
             self.play_index(self.playlist.index(filepath))
             return
-
         siblings = []
         try:
             for fn in sorted(os.listdir(folder)):
@@ -908,10 +794,8 @@ class HrishikeshVideoPlayer:
                     siblings.append(full_p)
         except Exception:
             siblings = [filepath]
-
         if filepath not in siblings:
             siblings.insert(0, filepath)
-
         self.playlist.clear()
         self.listbox.delete(0, "end")
         self.current_folder = folder
@@ -1048,7 +932,6 @@ class HrishikeshVideoPlayer:
         cy = h // 2
         pct = max(0.0, min(100.0, self.seek_var.get())) / 100.0
         fill_x = int(w * pct)
-
         c.create_rectangle(0, cy - 3, w, cy + 3, fill="#cbd5e1", outline="#94a3b8", width=1)
         if fill_x > 0:
             c.create_rectangle(0, cy - 3, fill_x, cy + 3, fill="#0078d7", outline="")
@@ -1103,31 +986,16 @@ class HrishikeshVideoPlayer:
             return
         w = max(1, self.seek_slider.winfo_width())
         ratio = max(0.0, min(1.0, event.x / w))
-        hover_sec = ratio * dur
-        txt = format_time(hover_sec, show_ms=getattr(self, "show_ms", False))
-
+        txt = format_time(ratio * dur, show_ms=getattr(self, "show_ms", False))
         if self.seek_tip is None or not self.seek_tip.winfo_exists():
             self.seek_tip = tk.Toplevel(self.root)
             self.seek_tip.wm_overrideredirect(True)
             self.seek_tip.attributes("-topmost", True)
-            self._seek_tip_lbl = tk.Label(
-                self.seek_tip,
-                text=txt,
-                font=("Consolas", 9, "bold"),
-                bg="#f8fafc",
-                fg="#0f172a",
-                padx=6,
-                pady=2,
-                relief="solid",
-                bd=1,
-            )
+            self._seek_tip_lbl = tk.Label(self.seek_tip, text=txt, font=("Consolas", 9, "bold"), bg="#f8fafc", fg="#0f172a", padx=6, pady=2, relief="solid", bd=1)
             self._seek_tip_lbl.pack()
         else:
             self._seek_tip_lbl.config(text=txt)
-
-        x = event.x_root - 28
-        y = self.seek_slider.winfo_rooty() - 28
-        self.seek_tip.wm_geometry(f"+{x}+{y}")
+        self.seek_tip.wm_geometry(f"+{event.x_root - 28}+{self.seek_slider.winfo_rooty() - 28}")
 
     def _hide_seek_tooltip(self, event=None):
         if self.seek_tip is not None and self.seek_tip.winfo_exists():
@@ -1296,7 +1164,7 @@ class HrishikeshVideoPlayer:
 
     def show_shortcuts_help(self):
         win = tk.Toplevel(self.root)
-        win.title("Hrishikesh Video Player — Quick Shortcut Guide")
+        win.title("Hrishikesh Video Player â€” Quick Shortcut Guide")
         win.configure(bg="#f8fafc")
         win.resizable(False, False)
         win.transient(self.root)
@@ -1308,7 +1176,6 @@ class HrishikeshVideoPlayer:
 
         body = tk.Frame(win, bg="#f8fafc", padx=16, pady=12)
         body.pack(fill="both", expand=True)
-
         left_col = tk.Frame(body, bg="#f8fafc")
         left_col.pack(side="left", fill="both", expand=True, padx=(0, 12))
         right_col = tk.Frame(body, bg="#f8fafc")
@@ -1316,45 +1183,30 @@ class HrishikeshVideoPlayer:
 
         sections_left = [
             ("PLAYBACK & NAVIGATION", [
-                ("Play / Pause", "Space"),
-                ("Stop Playback", "X"),
-                ("Skip -5s / +5s", "Left / Right"),
-                ("Fine Step -1s / +1s", "Shift+Left / Right"),
-                ("Step Forward 1 Frame", "E"),
-                ("Step Backward 1 Frame", "D"),
-                ("Go To Exact Time (ms)", "Ctrl+G / Click Time"),
-                ("Previous / Next Video", "P / N"),
+                ("Play / Pause", "Space"), ("Stop Playback", "X"),
+                ("Skip -5s / +5s", "Left / Right"), ("Fine Step -1s / +1s", "Shift+Left / Right"),
+                ("Step Forward 1 Frame", "E"), ("Step Backward 1 Frame", "D"),
+                ("Go To Exact Time (ms)", "Ctrl+G / Click Time"), ("Previous / Next Video", "P / N"),
             ]),
             ("SPEED & AUDIO", [
-                ("Increase Speed (to 16x)", "+ / ="),
-                ("Decrease Speed (to 0.25x)", "-"),
-                ("Normal Speed (1.0x)", "1"),
-                ("Toggle Milliseconds", "T"),
-                ("Mute / Unmute", "M"),
+                ("Increase Speed (to 16x)", "+ / ="), ("Decrease Speed (to 0.25x)", "-"),
+                ("Normal Speed (1.0x)", "1"), ("Toggle Milliseconds", "T"), ("Mute / Unmute", "M"),
             ]),
         ]
-
         sections_right = [
             ("VIEW, GRID & FULLSCREEN", [
-                ("Toggle 2x2 Grid View", "G"),
-                ("Expand / Collapse Tile", "Double-Click Tile"),
-                ("Fullscreen (Auto-Hide)", "F"),
-                ("Exit Fullscreen", "Esc"),
-                ("Show / Hide Playlist", "L / Ctrl+P"),
+                ("Toggle 2x2 Grid View", "G"), ("Expand / Collapse Tile", "Double-Click Tile"),
+                ("Fullscreen (Auto-Hide)", "F"), ("Exit Fullscreen", "Esc"), ("Show / Hide Playlist", "L / Ctrl+P"),
             ]),
             ("FILES, SNAPSHOTS & CLIPS", [
-                ("Take Snapshot (.jpg)", "S"),
-                ("Start / Stop Recording", "C"),
-                ("Open File(s)", "Ctrl+O / Drop"),
-                ("Open Folder", "Ctrl+F"),
-                ("Load / Cycle / Toggle Sub", "Ctrl+T / J / V"),
-                ("Loop (All / Off / One)", "O"),
-                ("Help / Shortcut Guide", "F1"),
-                ("Quit Player", "Ctrl+Q"),
+                ("Take Snapshot (.jpg)", "S"), ("Start / Stop Recording", "C"),
+                ("Open File(s)", "Ctrl+O / Drop"), ("Open Folder", "Ctrl+F"),
+                ("Load / Cycle / Toggle Sub", "Ctrl+T / J / V"), ("Loop (All / Off / One)", "O"),
+                ("Help / Shortcut Guide", "F1"), ("Quit Player", "Ctrl+Q"),
             ]),
         ]
 
-    def render_col(parent, sections):
+        def render_col(parent, sections):
             for title, rows in sections:
                 tk.Label(parent, text=title, font=("Segoe UI", 9, "bold"), bg="#f8fafc", fg="#0078d7").pack(anchor="w", pady=(6, 3))
                 tk.Frame(parent, bg="#cbd5e1", height=1).pack(fill="x", pady=(0, 4))
@@ -1374,11 +1226,7 @@ class HrishikeshVideoPlayer:
         win.bind("<Escape>", lambda e: win.destroy())
 
     def show_about_dialog(self):
-        messagebox.showinfo(
-            "About Hrishikesh Video Player",
-            "Version 26.13v (2x2 Grid Edition)",
-            parent=self.root,
-        )
+        messagebox.showinfo("About Hrishikesh Video Player", "Version 26.13v (2x2 Grid Edition)", parent=self.root)
 
     def _on_close(self):
         if self.is_recording:
@@ -1387,7 +1235,6 @@ class HrishikeshVideoPlayer:
             if p is not None:
                 p.terminate()
         self.root.destroy()
-
 
 if __name__ == "__main__":
     try:
@@ -1399,4 +1246,3 @@ if __name__ == "__main__":
         import traceback
         with open(os.path.join(__import__("tempfile").gettempdir(), "hrishikesh_player_error.txt"), "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
-
