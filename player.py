@@ -538,6 +538,8 @@ class HrishikeshVideoPlayer:
 
         tk.Button(b_row, text="\u26f6 Full", **btn_style, command=self.toggle_fullscreen).pack(side="right", padx=(4, 0))
         tk.Button(b_row, text="\u2630 List", **btn_style, command=self.toggle_playlist).pack(side="right", padx=2)
+        self.btn_grid = tk.Button(b_row, text="âŠž Grid", **btn_style, command=self.toggle_grid_mode)
+        self.btn_grid.pack(side="right", padx=2)
 
         self.vol_var = tk.IntVar(value=100)
 
@@ -601,7 +603,7 @@ class HrishikeshVideoPlayer:
 
     def _setup_drag_and_drop(self):
         if HAS_DND:
-            for widget in (self.root, self.body, self.video_frame, self.sidebar, self.listbox, self.controls):
+            for widget in [self.root, self.body, self.grid_container, self.sidebar, self.listbox, self.controls] + self.video_frames:
                 try:
                     widget.drop_target_register(DND_FILES)
                     widget.dnd_bind("<<Drop>>", self._on_drop_files)
@@ -1120,7 +1122,7 @@ class HrishikeshVideoPlayer:
 
     def show_shortcuts_help(self):
         win = tk.Toplevel(self.root)
-        win.title("Hrishikesh Video Player — Quick Shortcut Guide")
+        win.title("Hrishikesh Video Player Ã¢â‚¬â€ Quick Shortcut Guide")
         win.configure(bg="#f8fafc")
         win.resizable(False, False)
         win.transient(self.root)
