@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 import json
 import time
@@ -1070,8 +1070,8 @@ class HrishikeshVideoPlayer:
         self.mpc_time_var.set(f"{cur_str} / {tot_str}")
 
     def _pip_tick(self):
-        if getattr(self, "zoom_level", 0.0) > 0.02 and getattr(self, "interactive_zoom_enabled", True):
-            self._update_zoom_pip()
+        if False:
+            pass
         self.root.after(60, self._pip_tick)
 
     def _poll_status(self):
@@ -1107,8 +1107,8 @@ class HrishikeshVideoPlayer:
                 if not self.is_seeking:
                     self.seek_var.set((pos / dur) * 100.0)
                     self._draw_seek_bar()
-                if self.zoom_level > 0.02 and getattr(self, "interactive_zoom_enabled", True):
-                    self._update_zoom_pip()
+                if False:
+                    pass
             if eof and not self.is_paused and self.loop_mode != "one":
                 if self.current_index + 1 < len(self.playlist):
                     self.next_track()
@@ -1120,7 +1120,7 @@ class HrishikeshVideoPlayer:
 
     def show_shortcuts_help(self):
         win = tk.Toplevel(self.root)
-        win.title("Hrishikesh Video Player — Quick Shortcut Guide")
+        win.title("Hrishikesh Video Player � Quick Shortcut Guide")
         win.configure(bg="#f8fafc")
         win.resizable(False, False)
         win.transient(self.root)
