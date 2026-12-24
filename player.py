@@ -148,7 +148,7 @@ class MpvIpcController:
             MPV_EXE, f"--wid={self.wid}", f"--input-ipc-server={self.ipc_path}",
             "--idle=yes", "--keep-open=yes", "--osc=no", "--input-default-bindings=no",
             "--cache=yes", "--demuxer-max-bytes=300M", "--demuxer-max-back-bytes=300M",
-            "--vo=gpu,direct3d,x11,sdl", "--keepaspect=yes", "--sid=no", "--panscan=0.0",
+            "--vo=direct3d,gpu,x11,sdl", "--keepaspect=yes", "--sid=no", "--panscan=0.0",
             "--input-vo-keyboard=no", "--input-cursor=yes", "--hr-seek=yes", "--hr-seek-framedrop=no",
             "--demuxer-lavf-o=analyzeduration=10000000,probesize=10000000", "--hwdec=no",
             "--vd-lavc-show-all=yes", "--sub-auto=fuzzy", "--sub-font-size=42",
@@ -1048,6 +1048,10 @@ class HrishikeshVideoPlayer:
         else:
             self.sidebar.pack(side="right", fill="y")
             self.playlist_visible = True
+        self.root.update_idletasks()
+        for p_inst in self.players:
+            if p_inst is not None:
+                p_inst.command("seek", 0, "relative+exact")
 
     def take_snapshot(self):
         if self.current_index < 0 or not self.player:
@@ -1164,7 +1168,7 @@ class HrishikeshVideoPlayer:
 
     def show_shortcuts_help(self):
         win = tk.Toplevel(self.root)
-        win.title("Hrishikesh Video Player â€” Quick Shortcut Guide")
+        win.title("Hrishikesh Video Player Ã¢â‚¬â€ Quick Shortcut Guide")
         win.configure(bg="#f8fafc")
         win.resizable(False, False)
         win.transient(self.root)
