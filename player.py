@@ -538,7 +538,7 @@ class HrishikeshVideoPlayer:
 
         tk.Button(b_row, text="\u26f6 Full", **btn_style, command=self.toggle_fullscreen).pack(side="right", padx=(4, 0))
         tk.Button(b_row, text="\u2630 List", **btn_style, command=self.toggle_playlist).pack(side="right", padx=2)
-        self.btn_grid = tk.Button(b_row, text="âŠž Grid", **btn_style, command=self.toggle_grid_mode)
+        self.btn_grid = tk.Button(b_row, text="Ã¢Å Å¾ Grid", **btn_style, command=self.toggle_grid_mode)
         self.btn_grid.pack(side="right", padx=2)
 
         self.vol_var = tk.IntVar(value=100)
@@ -1122,7 +1122,7 @@ class HrishikeshVideoPlayer:
 
     def show_shortcuts_help(self):
         win = tk.Toplevel(self.root)
-        win.title("Hrishikesh Video Player Ã¢â‚¬â€ Quick Shortcut Guide")
+        win.title("Hrishikesh Video Player ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Quick Shortcut Guide")
         win.configure(bg="#f8fafc")
         win.resizable(False, False)
         win.transient(self.root)
