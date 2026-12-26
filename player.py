@@ -152,8 +152,7 @@ class MpvIpcController:
 
         cmd = [
             MPV_EXE, f"--wid={self.wid}", f"--input-ipc-server={self.ipc_path}",
-            "--idle=yes", "--keep-open=yes", "--osc=no", "--input-default-bindings=no",
-            "--cache=yes", "--demuxer-max-bytes=300M", "--demuxer-max-back-bytes=300M",
+            "--idle=yes", "--stop-screensaver=yes", "--keep-open=yes", "--osc=no", "--cache=yes", "--demuxer-max-bytes=300M", "--demuxer-max-back-bytes=300M",
             "--vo=gpu,direct3d,x11,sdl", "--keepaspect=yes", "--sid=no", "--panscan=0.0",
             "--input-vo-keyboard=no", "--input-cursor=yes", "--hr-seek=yes", "--hr-seek-framedrop=no",
             "--demuxer-lavf-o=analyzeduration=10000000,probesize=10000000", "--hwdec=no",
@@ -282,7 +281,6 @@ class HrishikeshVideoPlayer:
         self._build_menu()
         self._build_ui()
         self.root.update_idletasks()
-        self.root.after(10, lambda: self._ensure_slot_mpv(0))
         self._bind_shortcuts()
         self.root.update()
         self._setup_drag_and_drop()
@@ -561,7 +559,8 @@ class HrishikeshVideoPlayer:
             for i in range(4):
                 self.tile_headers[i].pack_forget()
                 self.tile_wrappers[i].config(highlightthickness=0)
-            self.tile_wrappers[self.active_tile].grid(row=0, column=0, sticky="nsew")
+            if self.current_index >= 0 or self.tile_files[self.active_tile]:
+                self.tile_wrappers[self.active_tile].grid(row=0, column=0, sticky="nsew")
             self.grid_container.grid_rowconfigure(0, weight=1)
             self.grid_container.grid_columnconfigure(0, weight=1)
 
@@ -586,8 +585,19 @@ class HrishikeshVideoPlayer:
             self.root.update_idletasks()
             for slot in range(4):
                 self._ensure_slot_mpv(slot)
-            self._populate_grid_from_playlist()
-            self.status_var.set("2x2 Grid Active (Double-click cam for Fullscreen, Right-click or X to close, G to exit)")
+            # Keep only current video in CAM 1; leave CAM 2, 3, 4 empty for user selection
+            cur_fp = self.tile_files[self.active_tile]
+            if not cur_fp and 0 <= self.current_index < len(self.playlist):
+                cur_fp = self.playlist[self.current_index]
+            self.active_tile = 0
+            for slot in range(4):
+                if slot == 0 and cur_fp:
+                    if self.tile_files[0] != cur_fp:
+                        self._load_file_into_slot(0, cur_fp)
+                else:
+                    self._close_tile(slot)
+            self._refresh_tile_highlights()
+            self.status_var.set("2x2 Grid Active (CAM 1 loaded; select CAM 2-4 and press Ctrl+O or pick from List)")
         else:
             self.btn_grid.config(bg="#e2e8f0", fg="#111827")
             for s_idx, p_inst in enumerate(self.players):
@@ -622,6 +632,8 @@ class HrishikeshVideoPlayer:
                 self._load_file_into_slot(slot, fp)
 
     def _load_file_into_slot(self, slot, filepath):
+        if not self.grid_mode:
+            self.tile_wrappers[slot].grid(row=0, column=0, sticky="nsew")
         p = self._ensure_slot_mpv(slot)
         self.tile_files[slot] = filepath
         self.tile_labels[slot].config(text=f"CAM {slot + 1}: {os.path.basename(filepath)}")
@@ -687,6 +699,10 @@ class HrishikeshVideoPlayer:
         if HAS_DND:
             for widget in [self.root, self.body, self.grid_container, self.sidebar, self.listbox, self.controls, self.status_bar] + self.video_frames + self.tile_wrappers + self.tile_headers + self.tile_labels:
                 try:
+                    pass
+                except Exception:
+                    pass
+                try:
                     widget.drop_target_register(DND_FILES)
                     widget.dnd_bind("<<Drop>>", self._on_drop_files)
                 except Exception:
@@ -727,16 +743,41 @@ class HrishikeshVideoPlayer:
                 elif p.lower().endswith(SUB_EXTS):
                     subs.append(p)
         if videos:
-            if len(videos) == 1 and not any(os.path.isdir(p.strip()) for p in paths):
-                self.root.after(50, lambda fp=videos[0]: self._load_single_file_with_folder(fp))
+            if self.grid_mode and len(videos) == 1 and not any(os.path.isdir(p.strip()) for p in paths):
+                target_slot = self._tile_under_cursor()
+                if target_slot < 0:
+                    target_slot = self.active_tile
+                self.active_tile = target_slot
+                abs_fp = os.path.abspath(videos[0])
+                self._load_file_into_slot(target_slot, abs_fp)
+                self.add_to_playlist([abs_fp], auto_play=False)
+                self._refresh_tile_highlights()
+            elif len(videos) == 1 and not any(os.path.isdir(p.strip()) for p in paths):
+                self.current_folder = None; self.root.after(50, lambda fp=videos[0]: self._load_single_file_with_folder(fp))
             else:
                 self.current_folder = None
-                self.add_to_playlist(videos, auto_play=(self.current_index == -1))
+                self.add_to_playlist(videos, auto_play=True)
+                if self.grid_mode:
+                    self._populate_grid_from_playlist()
         for sub_path in subs:
             self._apply_subtitle_file(sub_path)
 
+    def _rebind_dnd_after_dialog(self):
+        if HAS_DND:
+            for w in (self.root, self.controls, self.status_bar, self.sidebar, self.listbox):
+                try:
+                    w.drop_target_unregister()
+                except Exception:
+                    pass
+                try:
+                    w.drop_target_register(DND_FILES)
+                    w.dnd_bind("<<Drop>>", self._on_drop_files)
+                except Exception:
+                    pass
+
     def open_files(self):
         paths = pick_files_native()
+        self.root.after(150, self._rebind_dnd_after_dialog)
         if not paths:
             return
         if self.grid_mode and len(paths) == 1:
@@ -744,8 +785,11 @@ class HrishikeshVideoPlayer:
             self._load_file_into_slot(self.active_tile, fp)
             self.add_to_playlist([fp], auto_play=False)
             return
+        self.root.focus_force()
+        self.root.after(150, self._rebind_dnd_after_dialog)
         if len(paths) == 1:
-            self.root.after(80, lambda p=paths[0]: self._load_single_file_with_folder(p))
+            self.current_folder = None
+            self.root.after(50, lambda p=paths[0]: self._load_single_file_with_folder(p))
         else:
             self.current_folder = None
             self.add_to_playlist(paths, auto_play=(self.current_index == -1))
@@ -754,6 +798,7 @@ class HrishikeshVideoPlayer:
 
     def open_folder(self):
         folder = pick_folder_native()
+        self.root.after(150, self._rebind_dnd_after_dialog)
         if not folder:
             return
         found = self._scan_folder_videos(folder)
@@ -762,8 +807,7 @@ class HrishikeshVideoPlayer:
             return
         self.current_folder = None
         self.add_to_playlist(found, auto_play=(self.current_index == -1))
-        if self.grid_mode:
-            self._populate_grid_from_playlist()
+
 
     def goto_time_dialog(self):
         if self.current_index < 0 or not self.player:
@@ -896,8 +940,7 @@ class HrishikeshVideoPlayer:
         self.sub_visible = True
         self._advancing_next = False
         self._load_file_into_slot(self.active_tile, filepath)
-        if self.grid_mode:
-            self._populate_grid_from_playlist()
+
 
         self.btn_play.config(text="\u23f8 Pause", bg="#d97706")
         self.root.title(f"{os.path.basename(filepath)} \u2014 Hrishikesh Video player")
@@ -1002,7 +1045,6 @@ class HrishikeshVideoPlayer:
         w = max(1, self.seek_slider.winfo_width())
         ratio = max(0.0, min(1.0, event.x / w))
         self.seek_var.set(ratio * 100.0)
-        
         self._draw_seek_bar()
         dur = self.player.get_prop("duration")
         for p in self._active_players():
@@ -1180,6 +1222,21 @@ class HrishikeshVideoPlayer:
         self.lbl_tot.config(text=tot_str)
         self.mpc_time_var.set(f"{cur_str} / {tot_str}")
 
+    def _keep_system_awake(self, active=True):
+        try:
+            if os.name == "nt":
+                import ctypes
+                # ES_CONTINUOUS=0x80000000, ES_SYSTEM_REQUIRED=0x00000001, ES_DISPLAY_REQUIRED=0x00000002
+                flags = 0x80000003 if active else 0x80000000
+                ctypes.windll.kernel32.SetThreadExecutionState(flags)
+            elif active:
+                now = time.time()
+                if now - getattr(self, "_last_linux_wake", 0) > 45:
+                    self._last_linux_wake = now
+                    subprocess.Popen(["xdg-screensaver", "reset"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
     def _poll_status(self):
         try:
             if os.name == "nt" and self.grid_mode:
@@ -1239,6 +1296,22 @@ class HrishikeshVideoPlayer:
                     if not self.is_seeking:
                         self.seek_var.set((pos / dur) * 100.0)
                         self._draw_seek_bar()
+                if not self.is_paused and self.current_index >= 0:
+                    self._keep_system_awake(True)
+                    if pos is not None:
+                        last_p = getattr(self, "_last_pos_val", None)
+                        last_t = getattr(self, "_last_pos_ts", time.time())
+                        if last_p is not None and abs(float(pos) - last_p) < 0.001 and not eof:
+                            if time.time() - last_t > 3.5:
+                                self._last_pos_ts = time.time()
+                                for p_act in self._active_players():
+                                    p_act.set_prop("pause", False)
+                                    p_act.command("seek", 0, "relative+exact")
+                        else:
+                            self._last_pos_val = float(pos)
+                            self._last_pos_ts = time.time()
+                else:
+                    self._keep_system_awake(False)
                 if eof and not self.is_paused and self.loop_mode != "one" and not self._advancing_next:
                     step = 4 if self.grid_mode else 1
                     if self.current_index + step < len(self.playlist):
@@ -1253,7 +1326,7 @@ class HrishikeshVideoPlayer:
 
     def show_shortcuts_help(self):
         win = tk.Toplevel(self.root)
-        win.title("Hrishikesh Video Player — Quick Shortcut Guide")
+        win.title("Hrishikesh Video Player ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â Quick Shortcut Guide")
         win.configure(bg="#f8fafc")
         win.resizable(False, False)
         win.transient(self.root)
@@ -1319,6 +1392,7 @@ class HrishikeshVideoPlayer:
         messagebox.showinfo("About Hrishikesh Video Player", "Version 26.17v (2x2 Grid Edition)", parent=self.root)
 
     def _on_close(self):
+        self._keep_system_awake(False)
         if self.is_recording:
             self._stop_recording()
         for p in self.players:
