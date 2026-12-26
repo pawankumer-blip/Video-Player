@@ -81,19 +81,25 @@ def parse_timecode(tc_str):
         return None
     return None
 
-def pick_files_native():
+def pick_files_native(single=False):
     if platform.system() == "Linux":
         try:
-            res = subprocess.run(
-                ["zenity", "--file-selection", "--multiple", "--separator=|", "--title=Select Video Files"],
-                capture_output=True, text=True,
-            )
+            cmd = ["zenity", "--file-selection", "--title=Select Video File"]
+            if not single:
+                cmd.extend(["--multiple", "--separator=|"])
+            res = subprocess.run(cmd, capture_output=True, text=True)
             if res.returncode == 0 and res.stdout.strip():
                 return [p for p in res.stdout.strip().split("|") if p]
             if res.returncode == 1:
                 return []
         except FileNotFoundError:
             pass
+    if single:
+        f = filedialog.askopenfilename(
+            title="Select Video File",
+            filetypes=[("Video Files", "*.mp4 *.265 *.h265 *.asf *.mkv *.avi *.mov *.ts *.m4v *.webm"), ("All Files", "*.*")],
+        )
+        return [f] if f else []
     files = filedialog.askopenfilenames(
         title="Select Video Files",
         filetypes=[("Video Files", "*.mp4 *.265 *.h265 *.asf *.mkv *.avi *.mov *.ts *.m4v *.webm"), ("All Files", "*.*")],
@@ -148,7 +154,7 @@ class MpvIpcController:
             MPV_EXE, f"--wid={self.wid}", f"--input-ipc-server={self.ipc_path}",
             "--idle=yes", "--keep-open=yes", "--osc=no", "--input-default-bindings=no",
             "--cache=yes", "--demuxer-max-bytes=300M", "--demuxer-max-back-bytes=300M",
-            "--vo=direct3d,gpu,x11,sdl", "--keepaspect=yes", "--sid=no", "--panscan=0.0",
+            "--vo=gpu,direct3d,x11,sdl", "--keepaspect=yes", "--sid=no", "--panscan=0.0",
             "--input-vo-keyboard=no", "--input-cursor=yes", "--hr-seek=yes", "--hr-seek-framedrop=no",
             "--demuxer-lavf-o=analyzeduration=10000000,probesize=10000000", "--hwdec=no",
             "--vd-lavc-show-all=yes", "--sub-auto=fuzzy", "--sub-font-size=42",
@@ -257,6 +263,7 @@ class HrishikeshVideoPlayer:
         self.is_seeking = False
         self.playlist_visible = False
         self.grid_mode = False
+        self._return_to_grid = False
         self.active_tile = 0
         self.tile_files = [None, None, None, None]
         self.players = [None, None, None, None]
@@ -277,6 +284,7 @@ class HrishikeshVideoPlayer:
         self.root.update_idletasks()
         self.root.after(10, lambda: self._ensure_slot_mpv(0))
         self._bind_shortcuts()
+        self.root.update()
         self._setup_drag_and_drop()
 
         if initial_files:
@@ -289,12 +297,19 @@ class HrishikeshVideoPlayer:
         self._poll_status()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
+    def _apply_mpv_binds(self, ctrl, slot):
+        for btn in ("MBTN_LEFT_DBL", "MOUSE_BTN0_DBL"):
+            ctrl.command("keybind", btn, f"set user-data/hr_dbl {slot + 1}")
+        for btn in ("MBTN_RIGHT", "MBTN_RIGHT_UP", "MOUSE_BTN2"):
+            ctrl.command("keybind", btn, f"set user-data/hr_rclick {slot + 1}")
+        ctrl.command("keybind", "ESC", "set user-data/hr_esc 1")
+
     def _ensure_slot_mpv(self, slot):
         if self.players[slot] is None:
             self.video_frames[slot].update_idletasks()
             wid = self.video_frames[slot].winfo_id()
             ctrl = MpvIpcController(wid, slot_id=slot)
-            ctrl.command("keybind", "MBTN_RIGHT", "set video-zoom 0; set video-pan-x 0; set video-pan-y 0")
+            self._apply_mpv_binds(ctrl, slot)
             self.players[slot] = ctrl
         return self.players[slot]
 
@@ -385,14 +400,19 @@ class HrishikeshVideoPlayer:
         self.tile_wrappers, self.tile_headers, self.tile_labels, self.video_frames = [], [], [], []
         for i in range(4):
             wrap = tk.Frame(self.grid_container, bg="#000000", highlightthickness=2, highlightbackground="#0078d7" if i == 0 else "#1e293b")
-            hdr = tk.Frame(wrap, bg="#1e293b", height=20)
+            hdr = tk.Frame(wrap, bg="#1e293b", height=22)
             lbl = tk.Label(hdr, text=f"CAM {i + 1}: Empty", font=("Segoe UI", 8, "bold"), bg="#1e293b", fg="#e2e8f0", anchor="w", padx=6)
             lbl.pack(side="left", fill="x", expand=True)
+            tk.Button(hdr, text="X", font=("Segoe UI", 8, "bold"), bg="#dc2626", fg="#ffffff", relief="flat", padx=6, pady=0, command=lambda idx=i: self._close_tile(idx)).pack(side="right", padx=2, pady=1)
+
             vframe = tk.Frame(wrap, bg="#000000")
             vframe.pack(fill="both", expand=True)
+
             for widget in (wrap, hdr, lbl, vframe):
                 widget.bind("<Button-1>", lambda e, idx=i: self._select_tile(idx))
-                widget.bind("<Double-Button-1>", lambda e, idx=i: self._on_tile_double_click(idx))
+                widget.bind("<Double-Button-1>", lambda e, idx=i: self._expand_tile_fs(idx))
+                widget.bind("<Button-3>", lambda e, idx=i: self._close_tile(idx))
+
             self.tile_wrappers.append(wrap)
             self.tile_headers.append(hdr)
             self.tile_labels.append(lbl)
@@ -476,6 +496,50 @@ class HrishikeshVideoPlayer:
         self.btn_grid = tk.Button(b_row, text="\u229e Grid", **btn_style, command=self.toggle_grid_mode)
         self.btn_grid.pack(side="right", padx=2)
         self.vol_var = tk.IntVar(value=100)
+    def _repaint_video_surface(self):
+        try:
+            if self.playlist_visible:
+                return
+            if not hasattr(self, "_repaint_shim"):
+                self._repaint_shim = tk.Frame(self.body, bg="#000000", width=2)
+            self._repaint_shim.pack(side="right", fill="y")
+            self.root.after(60, self._repaint_shim.pack_forget)
+        except Exception:
+            pass
+
+    def _tile_under_cursor(self):
+        px, py = self.root.winfo_pointerxy()
+        for i, wrap in enumerate(self.tile_wrappers):
+            if wrap.winfo_ismapped():
+                x1, y1 = wrap.winfo_rootx(), wrap.winfo_rooty()
+                if x1 <= px <= x1 + wrap.winfo_width() and y1 <= py <= y1 + wrap.winfo_height():
+                    return i
+        return -1
+
+    def _select_tile(self, idx):
+        self.active_tile = idx
+        self._refresh_tile_highlights()
+
+    def _close_tile(self, idx):
+        self.tile_files[idx] = None
+        self.tile_labels[idx].config(text=f"CAM {idx + 1}: Empty")
+        if self.players[idx] is not None:
+            self.players[idx].command("stop")
+        self.status_var.set(f"Closed CAM {idx + 1}")
+        self.root.after(80, self._repaint_video_surface)
+
+    def _expand_tile_fs(self, idx):
+        self.active_tile = idx
+        self._refresh_tile_highlights()
+        if self.grid_mode:
+            self._return_to_grid = True
+            self.grid_mode = False
+            self.btn_grid.config(bg="#e2e8f0", fg="#111827")
+            self._apply_layout()
+        if not self.is_fullscreen:
+            self.toggle_fullscreen()
+        self.root.after(120, self._repaint_video_surface)
+
     def _apply_layout(self):
         for w in self.tile_wrappers:
             w.grid_forget()
@@ -513,40 +577,9 @@ class HrishikeshVideoPlayer:
             if self.players[i] is not None:
                 self.players[i].set_prop("mute", self.is_muted or (self.grid_mode and not is_sel))
 
-    def _select_tile(self, idx):
-        self.active_tile = idx
-        self._refresh_tile_highlights()
-        fp = self.tile_files[idx]
-        if fp:
-            self.status_var.set(f"CAM {idx + 1} Selected ({self.current_speed:g}x): {os.path.basename(fp)}")
-
-    def _on_tile_double_click(self, idx):
-        self.active_tile = idx
-        if self.grid_mode:
-            self.toggle_grid_mode()
-        else:
-            self.toggle_fullscreen()
-
-    def _on_tile_left_click(self, idx):
-        self.active_tile = idx
-        self._refresh_tile_highlights()
-        if self.grid_mode:
-            self._return_to_grid = True
-            self.grid_mode = False
-            self.btn_grid.config(bg="#e2e8f0", fg="#111827")
-            self._apply_layout()
-        if not self.is_fullscreen:
-            self.toggle_fullscreen()
-
-    def _close_tile(self, idx):
-        self.tile_files[idx] = None
-        self.tile_labels[idx].config(text=f"CAM {idx + 1}: Empty")
-        if self.players[idx] is not None:
-            self.players[idx].command("stop")
-        self.status_var.set(f"Closed CAM {idx + 1}")
-
     def toggle_grid_mode(self):
         self.grid_mode = not self.grid_mode
+        self._return_to_grid = False
         if self.grid_mode:
             self.btn_grid.config(bg="#0078d7", fg="#ffffff")
             self._apply_layout()
@@ -554,10 +587,14 @@ class HrishikeshVideoPlayer:
             for slot in range(4):
                 self._ensure_slot_mpv(slot)
             self._populate_grid_from_playlist()
-            self.status_var.set("2x2 Grid View Active (Click tile for audio, Double-click to expand, Press G to exit)")
+            self.status_var.set("2x2 Grid Active (Double-click cam for Fullscreen, Right-click or X to close, G to exit)")
         else:
             self.btn_grid.config(bg="#e2e8f0", fg="#111827")
+            for s_idx, p_inst in enumerate(self.players):
+                if p_inst is not None and s_idx != self.active_tile:
+                    p_inst.set_prop("pause", True)
             self._apply_layout()
+            self.root.after(100, self._repaint_video_surface)
             if self.tile_files[self.active_tile] and self.tile_files[self.active_tile] in self.playlist:
                 self.current_index = self.playlist.index(self.tile_files[self.active_tile])
                 self.listbox.selection_clear(0, "end")
@@ -568,22 +605,32 @@ class HrishikeshVideoPlayer:
     def _populate_grid_from_playlist(self):
         if not self.playlist:
             return
-        base_idx = max(0, self.current_index)
+        cur_fp = self.tile_files[self.active_tile]
+        if not cur_fp and 0 <= self.current_index < len(self.playlist):
+            cur_fp = self.playlist[self.current_index]
+            self._load_file_into_slot(self.active_tile, cur_fp)
+
+        base_idx = self.playlist.index(cur_fp) if (cur_fp in self.playlist) else max(0, self.current_index)
+        next_offset = 1
         for slot in range(4):
-            target_idx = base_idx + slot
-            if target_idx < len(self.playlist):
-                fp = self.playlist[target_idx]
-                if self.tile_files[slot] != fp:
-                    self._load_file_into_slot(slot, fp)
+            if slot == self.active_tile:
+                continue
+            target_idx = (base_idx + next_offset) % len(self.playlist)
+            next_offset += 1
+            fp = self.playlist[target_idx]
+            if self.tile_files[slot] != fp:
+                self._load_file_into_slot(slot, fp)
 
     def _load_file_into_slot(self, slot, filepath):
         p = self._ensure_slot_mpv(slot)
         self.tile_files[slot] = filepath
         self.tile_labels[slot].config(text=f"CAM {slot + 1}: {os.path.basename(filepath)}")
         p.command("loadfile", filepath, "replace")
+        self._apply_mpv_binds(p, slot)
         p.set_prop("pause", self.is_paused)
         p.set_prop("speed", self.current_speed)
-        p.set_prop("mute", self.is_muted or (self.grid_mode and slot != self.active_tile)); self.root.after(350, lambda pl=p: (pl.set_prop("video-zoom", 0.001), pl.set_prop("video-zoom", 0)))
+        p.set_prop("mute", self.is_muted or (self.grid_mode and slot != self.active_tile))
+        self.root.after(150, self._repaint_video_surface)
 
     def _bind_shortcuts(self):
         self.root.bind("<space>", lambda e: self.toggle_play())
@@ -601,7 +648,7 @@ class HrishikeshVideoPlayer:
         self.root.bind("<G>", lambda e: self.toggle_grid_mode())
         self.root.bind("<f>", lambda e: self.toggle_fullscreen())
         self.root.bind("<F>", lambda e: self.toggle_fullscreen())
-        self.root.bind("<Escape>", lambda e: self.exit_fullscreen())
+        self.root.bind_all("<Escape>", lambda e: self.exit_fullscreen())
         self.root.bind("<s>", lambda e: self.take_snapshot())
         self.root.bind("<S>", lambda e: self.take_snapshot())
         self.root.bind("<c>", lambda e: self.toggle_record())
@@ -638,7 +685,7 @@ class HrishikeshVideoPlayer:
 
     def _setup_drag_and_drop(self):
         if HAS_DND:
-            for widget in [self.root, self.body, self.grid_container, self.sidebar, self.listbox, self.controls] + self.video_frames:
+            for widget in [self.root, self.body, self.grid_container, self.sidebar, self.listbox, self.controls, self.status_bar] + self.video_frames + self.tile_wrappers + self.tile_headers + self.tile_labels:
                 try:
                     widget.drop_target_register(DND_FILES)
                     widget.dnd_bind("<<Drop>>", self._on_drop_files)
@@ -680,16 +727,11 @@ class HrishikeshVideoPlayer:
                 elif p.lower().endswith(SUB_EXTS):
                     subs.append(p)
         if videos:
-            if self.grid_mode and len(videos) == 1:
-                self._load_file_into_slot(self.active_tile, os.path.abspath(videos[0]))
-                self.add_to_playlist([os.path.abspath(videos[0])], auto_play=False)
-            elif len(videos) == 1 and not any(os.path.isdir(p.strip()) for p in paths):
-                self.root.after(80, lambda p=videos[0]: self._load_single_file_with_folder(p))
+            if len(videos) == 1 and not any(os.path.isdir(p.strip()) for p in paths):
+                self.root.after(50, lambda fp=videos[0]: self._load_single_file_with_folder(fp))
             else:
                 self.current_folder = None
                 self.add_to_playlist(videos, auto_play=(self.current_index == -1))
-                if self.grid_mode:
-                    self._populate_grid_from_playlist()
         for sub_path in subs:
             self._apply_subtitle_file(sub_path)
 
@@ -855,10 +897,7 @@ class HrishikeshVideoPlayer:
         self._advancing_next = False
         self._load_file_into_slot(self.active_tile, filepath)
         if self.grid_mode:
-            for offset in range(1, 4):
-                slot = (self.active_tile + offset) % 4
-                if idx + offset < len(self.playlist):
-                    self._load_file_into_slot(slot, self.playlist[idx + offset])
+            self._populate_grid_from_playlist()
 
         self.btn_play.config(text="\u23f8 Pause", bg="#d97706")
         self.root.title(f"{os.path.basename(filepath)} \u2014 Hrishikesh Video player")
@@ -963,6 +1002,7 @@ class HrishikeshVideoPlayer:
         w = max(1, self.seek_slider.winfo_width())
         ratio = max(0.0, min(1.0, event.x / w))
         self.seek_var.set(ratio * 100.0)
+        
         self._draw_seek_bar()
         dur = self.player.get_prop("duration")
         for p in self._active_players():
@@ -1055,6 +1095,12 @@ class HrishikeshVideoPlayer:
         self.root.config(menu=self.menubar)
         self.status_bar.pack(fill="x", side="bottom")
         self.controls.pack(fill="x", side="bottom")
+        if getattr(self, "_return_to_grid", False):
+            self._return_to_grid = False
+            self.grid_mode = True
+            self.btn_grid.config(bg="#0078d7", fg="#ffffff")
+            self._apply_layout()
+            self.root.after(120, self._repaint_video_surface)
         if self.playlist_visible:
             self.sidebar.pack(side="right", fill="y")
         self._fs_ui_shown = False
@@ -1066,10 +1112,6 @@ class HrishikeshVideoPlayer:
         else:
             self.sidebar.pack(side="right", fill="y")
             self.playlist_visible = True
-        self.root.update_idletasks()
-        for p_inst in self.players:
-            if p_inst is not None:
-                p_inst.command("seek", 0, "relative+exact")
 
     def take_snapshot(self):
         if self.current_index < 0 or not self.player:
@@ -1140,6 +1182,31 @@ class HrishikeshVideoPlayer:
 
     def _poll_status(self):
         try:
+            if os.name == "nt" and self.grid_mode:
+                import ctypes
+                r_down = bool(ctypes.windll.user32.GetAsyncKeyState(0x02) & 0x8000)
+                if r_down and not getattr(self, "_r_was_down", False):
+                    hit = self._tile_under_cursor()
+                    if hit >= 0:
+                        self._close_tile(hit)
+                self._r_was_down = r_down
+
+            for slot_idx, p_tile in enumerate(self.players):
+                if p_tile is None:
+                    continue
+                if str(p_tile.get_prop("user-data/hr_rclick") or "") != "":
+                    p_tile.set_prop("user-data/hr_rclick", "")
+                    self._close_tile(slot_idx)
+                    break
+                if str(p_tile.get_prop("user-data/hr_dbl") or "") != "":
+                    p_tile.set_prop("user-data/hr_dbl", "")
+                    self._expand_tile_fs(slot_idx)
+                    break
+                if str(p_tile.get_prop("user-data/hr_esc") or "") != "":
+                    p_tile.set_prop("user-data/hr_esc", "")
+                    self.exit_fullscreen()
+                    break
+
             if self.player:
                 mpv_fs = self.player.get_prop("fullscreen")
                 if mpv_fs is not None and bool(mpv_fs) != self.is_fullscreen:
@@ -1186,7 +1253,7 @@ class HrishikeshVideoPlayer:
 
     def show_shortcuts_help(self):
         win = tk.Toplevel(self.root)
-        win.title("Hrishikesh Video Player ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Quick Shortcut Guide")
+        win.title("Hrishikesh Video Player — Quick Shortcut Guide")
         win.configure(bg="#f8fafc")
         win.resizable(False, False)
         win.transient(self.root)
@@ -1217,8 +1284,9 @@ class HrishikeshVideoPlayer:
         ]
         sections_right = [
             ("VIEW, GRID & FULLSCREEN", [
-                ("Toggle 2x2 Grid View", "G"), ("Expand / Collapse Tile", "Double-Click Tile"),
-                ("Fullscreen (Auto-Hide)", "F"), ("Exit Fullscreen", "Esc"), ("Show / Hide Playlist", "L / Ctrl+P"),
+                ("Toggle 2x2 Grid View", "G"), ("Expand Cam Fullscreen", "Double-Click Cam"),
+                ("Close / Clear Cam", "Right-Click / X"), ("Exit Fullscreen", "Esc / F"),
+                ("Show / Hide Playlist", "L / Ctrl+P"),
             ]),
             ("FILES, SNAPSHOTS & CLIPS", [
                 ("Take Snapshot (.jpg)", "S"), ("Start / Stop Recording", "C"),
@@ -1248,7 +1316,7 @@ class HrishikeshVideoPlayer:
         win.bind("<Escape>", lambda e: win.destroy())
 
     def show_about_dialog(self):
-        messagebox.showinfo("About Hrishikesh Video Player", "Version 26.13v (2x2 Grid Edition)", parent=self.root)
+        messagebox.showinfo("About Hrishikesh Video Player", "Version 26.17v (2x2 Grid Edition)", parent=self.root)
 
     def _on_close(self):
         if self.is_recording:
