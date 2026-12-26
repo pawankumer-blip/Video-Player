@@ -527,6 +527,24 @@ class HrishikeshVideoPlayer:
         else:
             self.toggle_fullscreen()
 
+    def _on_tile_left_click(self, idx):
+        self.active_tile = idx
+        self._refresh_tile_highlights()
+        if self.grid_mode:
+            self._return_to_grid = True
+            self.grid_mode = False
+            self.btn_grid.config(bg="#e2e8f0", fg="#111827")
+            self._apply_layout()
+        if not self.is_fullscreen:
+            self.toggle_fullscreen()
+
+    def _close_tile(self, idx):
+        self.tile_files[idx] = None
+        self.tile_labels[idx].config(text=f"CAM {idx + 1}: Empty")
+        if self.players[idx] is not None:
+            self.players[idx].command("stop")
+        self.status_var.set(f"Closed CAM {idx + 1}")
+
     def toggle_grid_mode(self):
         self.grid_mode = not self.grid_mode
         if self.grid_mode:
@@ -565,7 +583,7 @@ class HrishikeshVideoPlayer:
         p.command("loadfile", filepath, "replace")
         p.set_prop("pause", self.is_paused)
         p.set_prop("speed", self.current_speed)
-        p.set_prop("mute", self.is_muted or (self.grid_mode and slot != self.active_tile))
+        p.set_prop("mute", self.is_muted or (self.grid_mode and slot != self.active_tile)); self.root.after(350, lambda pl=p: (pl.set_prop("video-zoom", 0.001), pl.set_prop("video-zoom", 0)))
 
     def _bind_shortcuts(self):
         self.root.bind("<space>", lambda e: self.toggle_play())
@@ -1168,7 +1186,7 @@ class HrishikeshVideoPlayer:
 
     def show_shortcuts_help(self):
         win = tk.Toplevel(self.root)
-        win.title("Hrishikesh Video Player Ã¢â‚¬â€ Quick Shortcut Guide")
+        win.title("Hrishikesh Video Player ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Quick Shortcut Guide")
         win.configure(bg="#f8fafc")
         win.resizable(False, False)
         win.transient(self.root)
